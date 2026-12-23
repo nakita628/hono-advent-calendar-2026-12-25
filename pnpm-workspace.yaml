@@ -1,0 +1,36 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Versions shared by several apps are decided once here (`catalog:` in package.json).
+catalog:
+  '@typespec/compiler': 1.18.0
+  '@typespec/http': 1.18.0
+  '@typespec/openapi': 1.18.0
+  '@typespec/openapi3': 1.18.0
+  typescript: 7.0.2
+  vite-plus: 1.8.0
+
+# Make every plugin that imports `vite` get Vite+'s core, so its types match vite-plus's
+# defineConfig and only one Vite instance runs.
+overrides:
+  vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
+
+allowBuilds:
+  esbuild: true
+  sharp: true
+  workerd: true
+  # Panda CSS's file watcher ships prebuilt binaries, so its build script is not needed.
+  '@parcel/watcher': false
+  # prisma only runs hekireki's generators (`prisma generate`), so its engines are not downloaded.
+  '@prisma/engines': false
+  prisma: false
+
+minimumReleaseAge: 1440
+# Our own package: a fix is used the day it is released.
+minimumReleaseAgeExclude:
+  - hono-takibi
+
+# storeDir on a native fs avoids virtiofs ESTALE (-116); childConcurrency serializes builds against OOM.
+storeDir: /home/node/.pnpm-store-native
+childConcurrency: 1

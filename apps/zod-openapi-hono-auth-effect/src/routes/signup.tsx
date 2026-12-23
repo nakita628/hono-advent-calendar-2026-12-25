@@ -1,0 +1,33 @@
+import { createFileRoute, Link, useLocation } from '@tanstack/react-router'
+
+import { SignupForm } from '@/features/auth/signup-form'
+
+export const Route = createFileRoute('/signup')({ component: RouteComponent })
+
+/**
+ * 登録のメールのリンク先（`/signup#token=...`）。
+ *
+ * トークンは URL のフラグメントで届く。ブラウザはフラグメントを送らないので、ここに来るまでに
+ * サーバーのログにも `Referer` ヘッダーにも残らない。登録を終えるリクエストの本文で、1 回だけ送る。
+ */
+function RouteComponent() {
+  const token = useLocation({
+    select: (location) => new URLSearchParams(location.hash).get('token'),
+  })
+  return (
+    <main className="mx-auto max-w-sm p-8">
+      {token === null ? (
+        <div className="flex flex-col gap-4">
+          <p role="alert" className="text-red-600">
+            リンクが正しくありません。もう一度登録を始めてください。
+          </p>
+          <Link to="/" className="text-sm text-orange-600 underline">
+            トップページへ
+          </Link>
+        </div>
+      ) : (
+        <SignupForm token={token} />
+      )}
+    </main>
+  )
+}

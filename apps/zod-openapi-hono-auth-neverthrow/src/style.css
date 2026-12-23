@@ -1,0 +1,49 @@
+/*
+ * 全体のスタイル。StyleX は、要素に付けたクラス名を通してスタイルを当てる。そのため、`html`・
+ * `body`・クラスの無い要素への指定だけをここに書く。中身は小さなリセットだけ。
+ *
+ * 規則はカスケードレイヤー `reset` に入れ、vite.config.ts でそのレイヤーを StyleX のレイヤーより前に
+ * 並べる（`useCSSLayers: { before: ['reset'] }`）。このため、セレクターが何であっても、StyleX で
+ * 書いたスタイルがこのファイルの規則に必ず勝つ。
+ *
+ * ビルドでは、StyleX が集めた CSS をこのファイルの後ろに足す。src/main.tsx がこのファイルを
+ * import しているのはそのため。
+ */
+@layer reset {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  :root {
+    /* スクロールバーとブラウザ標準の部品も、デザイントークンと同じくシステムの配色に従う。 */
+    color-scheme: light dark;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  p,
+  ul {
+    margin: 0;
+  }
+
+  ul {
+    padding: 0;
+    list-style: none;
+  }
+
+  /* 入力欄やボタンは、標準ではフォントを引き継がない。 */
+  button,
+  input {
+    font: inherit;
+    color: inherit;
+  }
+}

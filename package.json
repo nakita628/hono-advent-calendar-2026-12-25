@@ -1,0 +1,17 @@
+{
+  "name": "hono-advent-calendar-2026-12-25",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "pnpm -r --if-present build",
+    "check": "pnpm -r --if-present check",
+    "takibi": "pnpm -r --if-present takibi"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "^11.7.0",
+      "onFail": "download"
+    }
+  }
+}

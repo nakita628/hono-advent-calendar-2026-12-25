@@ -1,0 +1,9 @@
+{
+  "name": "@packages/tsconfig",
+  "private": true,
+  "description": "Shared tsconfig (strictness and runtime-independent options only)",
+  "type": "module",
+  "exports": {
+    "./base.json": "./base.json"
+  }
+}

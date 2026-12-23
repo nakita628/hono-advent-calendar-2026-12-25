@@ -1,0 +1,307 @@
+datasource db {
+  provider = "sqlite"
+}
+
+generator Hekireki-ER {
+  provider = "hekireki-er"
+  outputs  = ["ER.png"]
+}
+
+generator Hekireki-Drizzle {
+  provider = "hekireki-drizzle"
+  output   = "src/db/schema.ts"
+}
+
+/// ユーザー。すべてのユーザーが属する親テーブル。行は追加するだけで、更新しない。
+model User {
+  /// ユーザー ID（サーバーが発行する cuid2）
+  id                   String                   @id @default(cuid(2))
+  /// 表示名
+  name                 String
+  /// 登録した日時
+  createdAt            DateTime                 @default(now())
+  /// メールアドレス
+  emails               UserEmail[]
+  /// パスワードログインの認証情報
+  loginHashedPassword  UserLoginHashedPassword?
+  /// GitHub ログインの認証情報
+  loginGithub          UserLoginGithub?
+  /// Google ログインの認証情報
+  loginGoogle          UserLoginGoogle?
+  /// ユーザーが有効（退会していない）ことを表す行
+  active               UserActive?
+  /// ユーザーが退会したことを表す行
+  leave                UserLeave?
+  /// リフレッシュトークンの系列（ログインごとに 1 つ）
+  refreshTokenFamilies UserRefreshTokenFamily[]
+  /// 頼まれて、まだ使われていないパスワードの再設定
+  passwordResets       UserPasswordReset[]
+  /// まだ確かめていない設定の TOTP の秘密
+  totpTmp              UserTotpTmp?
+  /// 2 段階認証が有効なことを表す行
+  totp                 UserTotp?
+  /// 受け付けた TOTP のコードの時間ステップ
+  totpUses             UserTotpUse[]
+  /// 2 段階目で間違えたコード
+  totpFailures         UserTotpFailure[]
+  /// まだ使われていないリカバリーコード
+  totpRecoveryCodes    UserTotpRecoveryCode[]
+
+  @@map("users")
+}
+
+/// 仮登録のユーザー。リンクをメールで送ったが、まだ登録を終えていないメールアドレス。状態は
+/// フラグではなく行で表す。登録を終えると users と user_active に移り、アドレスを確かめる前に
+/// users へ書くことはない。1 つのアドレスが複数の行を持てる（送ったメールごとに 1 行）。どの
+/// リンクも期限まで使える。
+model UserTmp {
+  /// 仮登録 ID（サーバーが発行する cuid2）
+  id        String   @id @default(cuid(2))
+  /// 確かめるメールアドレス（小文字で保存する）
+  email     String
+  /// メールのリンクに入れたトークンの SHA-256 ハッシュ。トークンそのものはメールの中にしか無い。
+  tokenHash String   @unique
+  /// リンクの有効期限
+  expiresAt DateTime
+  /// メールを頼まれた日時
+  createdAt DateTime @default(now())
+
+  @@index([email])
+  @@map("user_tmp")
+}
+
+/// ユーザーのメールアドレス。ログイン方法とは分けて持つ。
+model UserEmail {
+  /// メールアドレス ID（サーバーが発行する cuid2）
+  id        String   @id @default(cuid(2))
+  /// ユーザー ID
+  userId    String
+  /// メールアドレス（小文字で保存する）
+  email     String   @unique
+  /// メールアドレスを登録した日時
+  createdAt DateTime @default(now())
+  /// ユーザー
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("user_email")
+}
+
+/// パスワードログインの認証情報。ログイン方法ごとにテーブルを分ける。
+model UserLoginHashedPassword {
+  /// 認証情報 ID（サーバーが発行する cuid2）
+  id                  String   @id @default(cuid(2))
+  /// ユーザー ID（ユーザーごとに 1 行）
+  userId              String   @unique
+  /// ハッシュ化したパスワード（アルゴリズム・コスト・ソルトを含む）
+  loginHashedPassword String
+  /// 認証情報を登録した日時
+  createdAt           DateTime @default(now())
+  /// ユーザー
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_login_hashed_password")
+}
+
+/// GitHub ログインの認証情報。ログイン方法ごとにテーブルを分ける。
+model UserLoginGithub {
+  /// 認証情報 ID（サーバーが発行する cuid2）
+  id        String   @id @default(cuid(2))
+  /// ユーザー ID（ユーザーごとに 1 行）
+  userId    String   @unique
+  /// GitHub のユーザー ID（変わることのない数値。文字列で持つ）
+  githubId  String   @unique
+  /// 認証情報を登録した日時
+  createdAt DateTime @default(now())
+  /// ユーザー
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_login_github")
+}
+
+/// Google ログインの認証情報。ログイン方法ごとにテーブルを分ける。
+model UserLoginGoogle {
+  /// 認証情報 ID（サーバーが発行する cuid2）
+  id        String   @id @default(cuid(2))
+  /// ユーザー ID（ユーザーごとに 1 行）
+  userId    String   @unique
+  /// Google のアカウント ID（OpenID Connect の `sub`。変わることがない）
+  googleSub String   @unique
+  /// 認証情報を登録した日時
+  createdAt DateTime @default(now())
+  /// ユーザー
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_login_google")
+}
+
+/// 有効なユーザー（退会していないユーザー）。状態はフラグではなく行で表す。
+model UserActive {
+  /// ユーザー ID
+  userId    String   @id
+  /// 有効になった日時
+  createdAt DateTime @default(now())
+  /// ユーザー
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_active")
+}
+
+/// 退会したユーザー。退会すると、行が user_active からここへ移る。
+model UserLeave {
+  /// ユーザー ID
+  userId    String   @id
+  /// 退会した日時
+  createdAt DateTime @default(now())
+  /// ユーザー
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_leave")
+}
+
+/// リフレッシュトークンの系列。ログインごとに 1 行で、ログアウトか再利用の検知で消す。
+model UserRefreshTokenFamily {
+  /// 系列 ID（サーバーが発行する cuid2）。リフレッシュトークン（JWT）の `sid`。
+  id        String             @id @default(cuid(2))
+  /// ユーザー ID
+  userId    String
+  /// 系列の有効期限（ログインから数えた絶対的な期限。ローテーションでは延びない）
+  expiresAt DateTime
+  /// ログインした日時
+  createdAt DateTime           @default(now())
+  /// ユーザー
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// この系列で発行したリフレッシュトークン
+  tokens    UserRefreshToken[]
+
+  @@index([userId])
+  @@map("user_refresh_token_family")
+}
+
+/// リフレッシュトークン。更新のたびに同じ系列の次の行を追加し（ローテーション）、置き換えた
+/// トークンより古い行を消す。系列には現在のトークンと 1 つ前のトークンが残る。行は更新しない。
+/// トークンそのものは保存しない。トークンは JWT で、`jti` が行の ID であり、正しさは署名が
+/// 証明する。
+model UserRefreshToken {
+  /// トークン ID（サーバーが発行する cuid2）。リフレッシュトークン（JWT）の `jti`。
+  id              String                 @id @default(cuid(2))
+  /// 系列 ID
+  familyId        String
+  /// このトークンが置き換えたトークンの ID（ログインの最初のトークンは null）。自分を指す行が
+  /// あるトークンは使用済み。一意なので、1 つのトークンは 1 回しか置き換えられない。同時に届いた
+  /// 2 つの更新は、片方が次のトークンを追加し、もう片方は同じトークンを受け取る。指す先の行が
+  /// 後で消されるので、外部キーにはしない。
+  previousTokenId String?                @unique
+  /// トークンの有効期限（使われないまま置かれた場合）
+  expiresAt       DateTime
+  /// トークンを発行した日時（置き換えたトークンが使われた日時）
+  createdAt       DateTime               @default(now())
+  /// 系列
+  family          UserRefreshTokenFamily @relation(fields: [familyId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+  @@map("user_refresh_token")
+}
+
+/// 頼まれて、まだ使われていないパスワードの再設定。リンクを使うと行を消すので、リンクが使えるのは
+/// 1 回だけ。
+model UserPasswordReset {
+  /// 再設定 ID（サーバーが発行する cuid2）
+  id        String   @id @default(cuid(2))
+  /// ユーザー ID
+  userId    String
+  /// メールのリンクに入れたトークンの SHA-256 ハッシュ。トークンそのものはメールの中にしか無い。
+  tokenHash String   @unique
+  /// リンクの有効期限
+  expiresAt DateTime
+  /// 再設定を頼まれた日時
+  createdAt DateTime @default(now())
+  /// ユーザー
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("user_password_reset")
+}
+
+/// まだ確かめていない設定の TOTP の秘密。コードで確かめると user_totp へ移る。
+model UserTotpTmp {
+  /// ユーザー ID（ユーザーごとに設定は 1 つ）
+  userId          String   @id
+  /// 暗号化した TOTP の秘密（`sub` がユーザー ID の JWE）
+  encryptedSecret String
+  /// 設定の有効期限
+  expiresAt       DateTime
+  /// 設定を始めた日時
+  createdAt       DateTime @default(now())
+  /// ユーザー
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_totp_tmp")
+}
+
+/// 確かめ終えた TOTP の秘密。状態はフラグではなく行で表す。行がある間、2 段階認証は有効。
+model UserTotp {
+  /// ユーザー ID
+  userId          String   @id
+  /// 暗号化した TOTP の秘密（`sub` がユーザー ID の JWE）
+  encryptedSecret String
+  /// 2 段階認証を有効にした日時
+  createdAt       DateTime @default(now())
+  /// ユーザー
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_totp")
+}
+
+/// 受け付けた TOTP のコード。時間ステップで持つ。コードが使えるのは 1 回だけ。同じ時間ステップは
+/// 2 回入れられず、それより前の時間ステップのコードは断る。コードを受け付けるたびに、20 ステップ
+/// （10 分）より前の行を消す。
+model UserTotpUse {
+  /// 使用 ID（サーバーが発行する cuid2）
+  id        String   @id @default(cuid(2))
+  /// ユーザー ID
+  userId    String
+  /// 受け付けたコードの時間ステップ（Unix 時間を 30 秒で割ったもの）
+  counter   Int
+  /// コードを受け付けた日時
+  createdAt DateTime @default(now())
+  /// ユーザー
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, counter])
+  @@map("user_totp_use")
+}
+
+/// 2 段階目で間違えたコード。15 分のうちに 5 行たまると、いちばん古い行が 15 分たつまで、その
+/// ユーザーの 2 段階目をロックする。正しいコードが行を消す。
+model UserTotpFailure {
+  /// 失敗 ID（サーバーが発行する cuid2）
+  id        String   @id @default(cuid(2))
+  /// ユーザー ID
+  userId    String
+  /// 間違ったコードが入力された日時
+  createdAt DateTime @default(now())
+  /// ユーザー
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("user_totp_failure")
+}
+
+/// まだ使われていないリカバリーコード。認証アプリを失くしたユーザーがログインするためのもの。
+/// コードを使うと行を消すので、コードが使えるのは 1 回だけ。
+model UserTotpRecoveryCode {
+  /// リカバリーコード ID（サーバーが発行する cuid2）
+  id        String   @id @default(cuid(2))
+  /// ユーザー ID
+  userId    String
+  /// コードの SHA-256 ハッシュ。コードそのものは、発行したときに 1 回だけ見せる。
+  codeHash  String   @unique
+  /// コードを発行した日時
+  createdAt DateTime @default(now())
+  /// ユーザー
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("user_totp_recovery_code")
+}

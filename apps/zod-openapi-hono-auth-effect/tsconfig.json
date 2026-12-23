@@ -1,0 +1,16 @@
+{
+  "extends": "@packages/tsconfig/base.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "module": "preserve",
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "types": ["vite-plus/client"],
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  // e2e/ はいまは外している。テストがまだ、Cookie だけにする前の API を対象にしているため。
+  "include": ["src", "scripts", "*.ts", ".cloudflare/types"]
+}

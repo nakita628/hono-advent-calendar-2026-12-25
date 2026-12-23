@@ -1,0 +1,31 @@
+# dependencies
+node_modules
+.pnpm-store
+
+# build output
+dist
+*.tsbuildinfo
+
+# Cloudflare: cf build output + generated Worker types, local state
+.cloudflare
+.wrangler
+
+# generated code (rebuilt by dev / build)
+.tanstack
+routeTree.gen.ts
+
+# secrets (commit *.example files instead)
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+*.local
+
+# editors / OS / local tooling
+.DS_Store
+.vscode
+.idea
+.mcp.json
+.claude/settings.local.json

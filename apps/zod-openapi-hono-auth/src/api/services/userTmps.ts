@@ -1,0 +1,79 @@
+import { and, eq, gt, lte } from 'drizzle-orm'
+
+import { DatabaseError } from '@/api/errors'
+import { db } from '@/api/infra'
+import { userTmp } from '@/db'
+
+import { hashSha256 } from './hashes'
+
+// 登録のリンクのトークンは、ここで作り、ここでハッシュ化する。テーブルに入るのは SHA-256
+// ハッシュで、このモジュールから出ていくのはメールに書くトークン。テーブルを見られても、他人の
+// 登録を終えることはできない。
+
+type CreateUserTmpInput = {
+  /** 確かめるメールアドレス（前後の空白を除き、小文字にしたもの） */
+  readonly email: string
+  /** 現在時刻（メールを頼まれた時刻） */
+  readonly now: Date
+  /** リンクの有効期限 */
+  readonly expiresAt: Date
+}
+
+/**
+ * 仮登録のユーザーを登録する。これからリンクをメールで送るアドレス。リンクに入れるトークンを返す。
+ *
+ * `users` にはまだ何も書かない。1 つのアドレスが複数の行を持てる（メールごとに 1 行）。送った
+ * リンクはどれも期限まで使えるので、もう一度頼んでも、先に届いたメールのリンクは使えるまま。
+ * そのアドレスの期限切れの行は、同じトランザクション（D1 の batch）で削除する。
+ *
+ * @returns `token`（256 ビットの乱数の 16 進）。どこにも保存しない
+ * @throws DatabaseError
+ */
+export async function createUserTmp(input: CreateUserTmpInput) {
+  const token = crypto.getRandomValues(new Uint8Array(32)).toHex()
+  const tokenHash = await hashSha256({ value: token })
+  try {
+    await db.batch([
+      db
+        .delete(userTmp)
+        .where(and(eq(userTmp.email, input.email), lte(userTmp.expiresAt, input.now))),
+      db.insert(userTmp).values({
+        email: input.email,
+        tokenHash,
+        expiresAt: input.expiresAt,
+        createdAt: input.now,
+      }),
+    ])
+  } catch (cause) {
+    throw new DatabaseError({ cause })
+  }
+  return { token }
+}
+
+type ReadUserTmpInput = {
+  /** メールのリンクのトークン */
+  readonly token: string
+  /** 現在時刻 */
+  readonly now: Date
+}
+
+/**
+ * 登録のリンクの仮登録のユーザーを、トークンのハッシュで探す。期限の切れたリンクは見つからない。
+ * 一意インデックス `user_tmp_tokenHash_key` で 1 行に絞られる。
+ *
+ * @returns 確かめたアドレス（`email`）。リンクを知らない、または期限切れなら undefined
+ * @throws DatabaseError
+ */
+export async function readUserTmp(input: ReadUserTmpInput) {
+  const tokenHash = await hashSha256({ value: input.token })
+  try {
+    const rows = await db
+      .select({ email: userTmp.email })
+      .from(userTmp)
+      .where(and(eq(userTmp.tokenHash, tokenHash), gt(userTmp.expiresAt, input.now)))
+      .limit(1)
+    return rows.at(0)
+  } catch (cause) {
+    throw new DatabaseError({ cause })
+  }
+}

@@ -1,0 +1,10 @@
+# lint 専用。コードを生成するのは hono-takibi で、コンパイラの compile() API を直接呼ぶため、
+# このファイルは読まない。
+emit: []
+
+linter:
+  extends:
+    # typespeclint の API 設計チェックリスト。設定は typespeclint.config.ts にある
+    - 'typespeclint/recommended'
+    # @typespec/http 自身の lint ルール
+    - '@typespec/http/all'
