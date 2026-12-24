@@ -1,7 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { css } from 'styled-system/css'
 
-import { RouteLink } from '@/components/button'
+import { Alert } from '@/components/alert'
+import { PageLink } from '@/components/button'
+import { Card } from '@/components/card'
 import { SignupForm } from '@/features/auth/signup-form'
 
 export const Route = createFileRoute('/signup')({
@@ -21,19 +23,15 @@ export const Route = createFileRoute('/signup')({
 function RouteComponent() {
   const { token } = Route.useRouteContext()
   return (
-    <main className={css({ mx: 'auto', maxW: 'sm', p: '8' })}>
+    <Card>
       {token === null ? (
-        <div className={css({ display: 'flex', flexDirection: 'column', gap: '4' })}>
-          <p role="alert" className={css({ color: 'red.600' })}>
-            リンクが正しくありません。もう一度登録を始めてください。
-          </p>
-          <RouteLink to="/" variant="link">
-            トップページへ
-          </RouteLink>
+        <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
+          <Alert>リンクが正しくありません。もう一度登録を始めてください。</Alert>
+          <PageLink to="/">トップページへ</PageLink>
         </div>
       ) : (
         <SignupForm token={token} />
       )}
-    </main>
+    </Card>
   )
 }

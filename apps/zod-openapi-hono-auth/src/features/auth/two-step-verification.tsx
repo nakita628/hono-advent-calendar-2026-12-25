@@ -1,3 +1,4 @@
+import toast from 'react-hot-toast'
 import { css } from 'styled-system/css'
 
 import { Button } from '@/components/button'
@@ -19,7 +20,13 @@ type TwoStepVerificationProps = {
  * ページは何も保存しない。秘密は mutation の状態にだけあり、設定を閉じると消える。
  */
 export function TwoStepVerification(props: TwoStepVerificationProps) {
-  const setup = usePostMeTotp()
+  const setup = usePostMeTotp({
+    mutation: {
+      onError: () => {
+        toast.error('設定を始められませんでした。もう一度お試しください。')
+      },
+    },
+  })
 
   if (setup.data !== undefined) {
     return (
@@ -39,16 +46,12 @@ export function TwoStepVerification(props: TwoStepVerificationProps) {
 
   return (
     <Section title="2 段階認証">
-      <p className={css({ fontSize: 'sm', color: 'gray.600' })}>
+      <p className={css({ fontSize: 'sm', color: 'textMuted' })}>
         無効です。有効にすると、ログインのときに認証アプリのコードも求めます。
       </p>
-      {setup.isError && (
-        <p role="alert" className={css({ fontSize: 'sm', color: 'red.600' })}>
-          設定を始められませんでした。もう一度お試しください。
-        </p>
-      )}
       <Button
-        variant="outline"
+        variant="secondary"
+        size="small"
         disabled={setup.isPending}
         onClick={() => {
           setup.mutate()

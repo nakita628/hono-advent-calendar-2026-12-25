@@ -5,6 +5,7 @@ import { DetailedError } from 'hono/client'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
+import { Toaster } from '@/components/toaster'
 import { routeTree } from '@/routeTree.gen'
 
 const queryClient = new QueryClient({
@@ -35,6 +36,7 @@ createRoot(rootElement).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
+      <Toaster />
       <ReactQueryDevtools initialIsOpen={false} />
     </QueryClientProvider>
   </StrictMode>,

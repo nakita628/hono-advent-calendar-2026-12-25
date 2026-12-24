@@ -4,7 +4,8 @@ import { DetailedError } from 'hono/client'
 import { useState } from 'react'
 import { css } from 'styled-system/css'
 
-import { Button, RouteLink } from '@/components/button'
+import { Alert } from '@/components/alert'
+import { Button, PageLink } from '@/components/button'
 import { TextField } from '@/components/text-field'
 import { getMeQueryOptions, usePostSession } from '@/hooks'
 
@@ -41,9 +42,9 @@ export function LoginForm() {
         event.preventDefault()
         login.mutate({ json: { email, password } })
       }}
-      className={css({ display: 'flex', flexDirection: 'column', gap: '4' })}
+      className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}
     >
-      <h1 className={css({ fontSize: '2xl', fontWeight: 'bold' })}>ログイン</h1>
+      <h1 className={css({ fontSize: 'xl', fontWeight: 'bold', lineHeight: 1.25 })}>ログイン</h1>
       <TextField
         label="メールアドレス"
         type="email"
@@ -67,18 +68,16 @@ export function LoginForm() {
         }}
       />
       {login.isError && (
-        <p role="alert" className={css({ fontSize: 'sm', color: 'red.600' })}>
+        <Alert>
           {status === 429
             ? 'ログインの試行が多すぎます。1 分ほど待ってからやり直してください。'
             : 'ログインできませんでした。メールアドレスとパスワードを確認してください。'}
-        </p>
+        </Alert>
       )}
       <Button type="submit" disabled={login.isPending}>
         ログイン
       </Button>
-      <RouteLink to="/forgot-password" variant="link">
-        パスワードを忘れた方はこちら
-      </RouteLink>
+      <PageLink to="/forgot-password">パスワードを忘れた方はこちら</PageLink>
     </form>
   )
 }

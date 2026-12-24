@@ -1,9 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import { DetailedError } from 'hono/client'
 import { useForm } from 'react-hook-form'
 
+import { Alert } from '@/components/alert'
+import { Button } from '@/components/button'
 import { TextField } from '@/components/text-field'
+import { PageLink } from '@/features/auth/page-link'
 import { getMeQueryOptions, usePostSession } from '@/hooks'
 
 /**
@@ -41,7 +44,7 @@ export function LoginForm() {
       }}
       className="flex flex-col gap-4"
     >
-      <h1 className="text-2xl font-bold">ログイン</h1>
+      <h1 className="text-xl leading-tight font-bold">ログイン</h1>
       <TextField
         {...register('email')}
         label="メールアドレス"
@@ -59,22 +62,16 @@ export function LoginForm() {
         autoComplete="current-password"
       />
       {login.isError && (
-        <p role="alert" className="text-sm text-red-600">
+        <Alert>
           {status === 429
             ? 'ログインの試行が多すぎます。1 分ほど待ってからやり直してください。'
             : 'ログインできませんでした。メールアドレスとパスワードを確認してください。'}
-        </p>
+        </Alert>
       )}
-      <button
-        type="submit"
-        disabled={login.isPending}
-        className="rounded bg-orange-500 px-4 py-2 font-bold text-white disabled:opacity-50"
-      >
+      <Button type="submit" disabled={login.isPending}>
         ログイン
-      </button>
-      <Link to="/forgot-password" className="text-sm text-orange-600 underline">
-        パスワードを忘れた方はこちら
-      </Link>
+      </Button>
+      <PageLink to="/forgot-password">パスワードを忘れた方はこちら</PageLink>
     </form>
   )
 }

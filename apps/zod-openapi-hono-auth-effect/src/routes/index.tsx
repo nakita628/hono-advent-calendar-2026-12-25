@@ -1,6 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { DetailedError } from 'hono/client'
 
+import { Alert } from '@/components/alert'
+import { Card } from '@/components/card'
 import { Account } from '@/features/auth/account'
 import { AuthForm } from '@/features/auth/auth-form'
 import { useMe } from '@/hooks'
@@ -21,26 +23,22 @@ function RouteComponent() {
   const search = Route.useSearch()
   const me = useMe()
   if (me.isPending) {
-    return <p className="p-8 text-gray-600">読み込み中…</p>
+    return <p className="text-text-muted">読み込み中…</p>
   }
   if (me.isSuccess) {
     return (
-      <main className="mx-auto max-w-sm p-8">
+      <Card>
         <Account name={me.data.name} email={me.data.email} totpEnabled={me.data.totpEnabled} />
-      </main>
+      </Card>
     )
   }
   // 401 は未ログイン。それ以外の失敗（500・ネットワーク）をログインフォームでごまかさない。
   if (me.error instanceof DetailedError && me.error.statusCode === 401) {
     return (
-      <main className="mx-auto max-w-sm p-8">
+      <Card>
         <AuthForm hasOauthError={search.error === 'oauth'} />
-      </main>
+      </Card>
     )
   }
-  return (
-    <p role="alert" className="p-8 text-red-600">
-      読み込めませんでした。しばらくしてから再読み込みしてください。
-    </p>
-  )
+  return <Alert>読み込めませんでした。しばらくしてから再読み込みしてください。</Alert>
 }

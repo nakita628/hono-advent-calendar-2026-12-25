@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { css } from 'styled-system/css'
 import { renderSVG } from 'uqr'
 
-import { Button, LinkButton } from '@/components/button'
+import { Alert } from '@/components/alert'
+import { Button, ButtonLink } from '@/components/button'
 import { Section } from '@/components/section'
 import { TextField } from '@/components/text-field'
 import { getMeKey, usePutMeTotp } from '@/hooks'
@@ -37,7 +38,7 @@ export function TotpSetup(props: TotpSetupProps) {
   if (confirm.data !== undefined) {
     return (
       <Section title="リカバリーコード">
-        <p className={css({ fontSize: 'sm', color: 'gray.600' })}>
+        <p className={css({ fontSize: 'sm', color: 'textMuted' })}>
           2
           段階認証を有効にしました。スマートフォンが手元に無いときは、認証アプリのコードの代わりに、このコードでログインできます。1
           つにつき 1 回だけ使えます。表示するのは今だけなので、安全な場所に保管してください。
@@ -47,7 +48,7 @@ export function TotpSetup(props: TotpSetupProps) {
           className={css({
             display: 'flex',
             flexDirection: 'column',
-            gap: '1',
+            gap: 'xs',
             textAlign: 'center',
             fontFamily: 'mono',
           })}
@@ -56,12 +57,13 @@ export function TotpSetup(props: TotpSetupProps) {
             <li key={recoveryCode}>{recoveryCode}</li>
           ))}
         </ul>
-        <LinkButton
+        <ButtonLink
+          size="small"
           href={`data:text/plain;charset=utf-8,${encodeURIComponent(`${confirm.data.recoveryCodes.join('\n')}\n`)}`}
           download="recovery-codes.txt"
         >
           ダウンロード
-        </LinkButton>
+        </ButtonLink>
         <Button onClick={props.onClose}>コードを保管しました</Button>
       </Section>
     )
@@ -69,27 +71,29 @@ export function TotpSetup(props: TotpSetupProps) {
 
   return (
     <Section title="2 段階認証の設定">
-      <p className={css({ fontSize: 'sm', color: 'gray.600' })}>
+      <p className={css({ fontSize: 'sm', color: 'textMuted' })}>
         認証アプリ（Google Authenticator や 1Password など）で QR コードを読み取ってください。
       </p>
+      {/* QR コードは、配色に関わらず、明るい地に暗い色で描く。`border` はその周りの明るい余白で、単位は
+          モジュール。規格は 4 を求めていて、暗い色のカードの上では、ほかに明るい部分が無い。 */}
       <img
-        src={`data:image/svg+xml;utf8,${encodeURIComponent(renderSVG(props.uri))}`}
+        src={`data:image/svg+xml;utf8,${encodeURIComponent(renderSVG(props.uri, { border: 4 }))}`}
         alt="認証アプリで読み取る QR コード"
-        className={css({ mx: 'auto', w: '48', h: '48' })}
+        className={css({ w: '216px', maxW: '100%', h: 'auto', alignSelf: 'center', rounded: 'sm' })}
       />
-      <p className={css({ fontSize: 'sm', color: 'gray.600' })}>
+      <p className={css({ fontSize: 'sm', color: 'textMuted' })}>
         読み取れないときは、このキーを認証アプリに入力してください。
       </p>
       <code
         aria-label="セットアップキー"
         className={css({
-          rounded: 'md',
-          bg: 'gray.100',
-          p: '2',
+          rounded: 'sm',
+          bg: 'surfaceHover',
+          p: 'sm',
           textAlign: 'center',
           fontFamily: 'mono',
           fontSize: 'sm',
-          wordBreak: 'break-all',
+          overflowWrap: 'anywhere',
         })}
       >
         {props.secret}
@@ -99,7 +103,7 @@ export function TotpSetup(props: TotpSetupProps) {
           event.preventDefault()
           confirm.mutate({ json: { code } })
         }}
-        className={css({ display: 'flex', flexDirection: 'column', gap: '3' })}
+        className={css({ display: 'flex', flexDirection: 'column', gap: 'md' })}
       >
         <TextField
           label="認証アプリに表示された 6 桁のコード"
@@ -114,19 +118,19 @@ export function TotpSetup(props: TotpSetupProps) {
           }}
         />
         {confirm.isError && (
-          <p role="alert" className={css({ fontSize: 'sm', color: 'red.600' })}>
+          <Alert>
             {status === 403 && 'コードが違います。'}
             {status === 409 && '設定の期限が切れました。もう一度始めてください。'}
             {status !== 403 &&
               status !== 409 &&
               '有効にできませんでした。コードを確認してください。'}
-          </p>
+          </Alert>
         )}
         <Button type="submit" disabled={confirm.isPending}>
           有効にする
         </Button>
       </form>
-      <Button variant="link" onClick={props.onClose}>
+      <Button variant="link" size="small" onClick={props.onClose}>
         キャンセル
       </Button>
     </Section>

@@ -423,7 +423,9 @@ src/
     infra/               Drizzle（D1）と、回数制限（Rate Limiting バインディング）
   data/env.ts            環境変数の検証
   db/schema.ts           schema.prisma から生成（hekireki。編集しない）
-  features/auth/         画面の部品（ログイン・登録・パスワードの再設定・2 段階認証・ログイン中の端末・アカウント）
+  style.css              Tailwind CSS の読み込みと、デザイントークン
+  components/            画面の部品（Button・TextField・Alert・Card・Section・Toaster）。props を受け取って描くだけ
+  features/auth/         画面（ログイン・登録・パスワードの再設定・2 段階認証・ログイン中の端末・アカウント）
   routes/                画面のルート（TanStack Router。/・/signup・/forgot-password・/reset-password・/second-factor）
   hooks/・lib/           main.tsp から生成（TanStack Query・Hono Client）
 scripts/                 鍵を作る（pnpm keygen）
@@ -548,6 +550,20 @@ db.select({ id: userActive.userId, name: userDetail.name, email: userEmail.email
 ```bash
 curl http://localhost:8787/cdn-cgi/local/scheduled
 ```
+
+## 画面のスタイル
+
+スタイルは [Tailwind CSS](https://tailwindcss.com) で書く。クラス名をビルド時に読み取り、使った分だけの CSS を出す。見た目は 3 アプリで同じで、違うのは書き方だけ（素の版は [Panda CSS](../zod-openapi-hono-auth/README.md#画面のスタイル)、neverthrow 版は [StyleX](../zod-openapi-hono-auth-neverthrow/README.md#画面のスタイル)）。
+
+```tsx
+<h1 className="text-xl leading-tight font-bold">ログイン</h1>
+```
+
+- `src/style.css`: デザイントークン（色・余白・角丸・文字）を `@theme` に書く。色は明るい配色と暗い配色の値を `light-dark()` で並べる。Tailwind の既定の色・角丸・文字サイズは消してあるので、ここに無いクラス（`bg-orange-500` など）は CSS にならない
+- `src/components/button.tsx`: ボタンの見た目は `variant`（どんな操作か）と `size` だけで決まる。`className` は受け取らない
+- `src/features/auth/page-link.tsx`: 画面の中のリンク。ルーターに依存するので `components/` には置かない（`components/` がデータの取得や画面の移動を持たないことは lint が確かめる）
+- お知らせ（「退会しました。」など）と退会の確認は、[react-hot-toast](https://react-hot-toast.com) のトーストで出す。キューとタイマーはライブラリに任せ、見た目だけを `src/components/toaster.tsx` で描く
+- 文字と背景のコントラストは、どちらの配色でも 4.5:1 以上、入力欄やボタンの枠は 3:1 以上にしている
 
 ## テスト
 

@@ -1,10 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import { DetailedError } from 'hono/client'
 import { useForm } from 'react-hook-form'
 import toast from 'react-hot-toast'
 
+import { Alert } from '@/components/alert'
+import { Button } from '@/components/button'
 import { TextField } from '@/components/text-field'
+import { PageLink } from '@/features/auth/page-link'
 import { getMeKey, usePutPassword } from '@/hooks'
 
 /**
@@ -37,7 +40,7 @@ export function PasswordResetForm(props: { readonly token: string }) {
       }}
       className="flex flex-col gap-4"
     >
-      <h1 className="text-2xl font-bold">新しいパスワード</h1>
+      <h1 className="text-xl leading-tight font-bold">新しいパスワード</h1>
       <TextField
         {...register('password')}
         label="新しいパスワード（8文字以上）"
@@ -48,22 +51,16 @@ export function PasswordResetForm(props: { readonly token: string }) {
         autoComplete="new-password"
       />
       {reset.isError && (
-        <p role="alert" className="text-sm text-red-600">
+        <Alert>
           {reset.error instanceof DetailedError && reset.error.statusCode === 401
             ? 'リンクが無効か、期限が切れています。もう一度メールを受け取ってください。'
             : 'パスワードを変更できませんでした。入力内容を確認してください。'}
-        </p>
+        </Alert>
       )}
-      <button
-        type="submit"
-        disabled={reset.isPending}
-        className="rounded bg-orange-500 px-4 py-2 font-bold text-white disabled:opacity-50"
-      >
+      <Button type="submit" disabled={reset.isPending}>
         パスワードを変更
-      </button>
-      <Link to="/forgot-password" className="text-sm text-orange-600 underline">
-        もう一度メールを受け取る
-      </Link>
+      </Button>
+      <PageLink to="/forgot-password">もう一度メールを受け取る</PageLink>
     </form>
   )
 }

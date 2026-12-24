@@ -1,9 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { DetailedError } from 'hono/client'
 import { useState } from 'react'
+import toast from 'react-hot-toast'
 import { css } from 'styled-system/css'
 
-import { Button, RouteLink } from '@/components/button'
+import { Alert } from '@/components/alert'
+import { Button, PageLink } from '@/components/button'
 import { TextField } from '@/components/text-field'
 import { getMeKey, usePutPassword } from '@/hooks'
 
@@ -16,29 +19,22 @@ type PasswordResetFormProps = {
  * 新しいパスワードを設定するフォーム。再設定のメールのリンク先のページに置く。
  *
  * 変更を許すのはリンクのトークンで、使えるのは 1 回だけ。終わっても誰もログインしていない。
- * サーバーがアカウントのログインをすべて終わらせ、このブラウザの Cookie も消している。
- * `GET /api/me` のキャッシュを捨て、新しいパスワードでのログインへ案内する。
+ * サーバーがアカウントのログインをすべて終わらせ、このブラウザの Cookie も消しているので、ページは
+ * ログインフォームに戻る。
  */
 export function PasswordResetForm(props: PasswordResetFormProps) {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const [password, setPassword] = useState('')
   const reset = usePutPassword({
-    mutation: { onSuccess: () => queryClient.resetQueries({ queryKey: getMeKey() }) },
+    mutation: {
+      onSuccess: async () => {
+        toast.success('パスワードを変更しました。新しいパスワードでログインしてください。')
+        await queryClient.resetQueries({ queryKey: getMeKey() })
+        return navigate({ to: '/', replace: true })
+      },
+    },
   })
-
-  if (reset.isSuccess) {
-    return (
-      <div className={css({ display: 'flex', flexDirection: 'column', gap: '4' })}>
-        <h1 className={css({ fontSize: '2xl', fontWeight: 'bold' })}>パスワードを変更しました</h1>
-        <p className={css({ color: 'gray.600' })}>
-          すべての端末からログアウトしました。新しいパスワードでログインしてください。
-        </p>
-        <RouteLink to="/" replace variant="link">
-          ログインへ
-        </RouteLink>
-      </div>
-    )
-  }
 
   return (
     <form
@@ -46,9 +42,11 @@ export function PasswordResetForm(props: PasswordResetFormProps) {
         event.preventDefault()
         reset.mutate({ json: { token: props.token, password } })
       }}
-      className={css({ display: 'flex', flexDirection: 'column', gap: '4' })}
+      className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}
     >
-      <h1 className={css({ fontSize: '2xl', fontWeight: 'bold' })}>新しいパスワード</h1>
+      <h1 className={css({ fontSize: 'xl', fontWeight: 'bold', lineHeight: 1.25 })}>
+        新しいパスワード
+      </h1>
       <TextField
         label="新しいパスワード（8文字以上）"
         type="password"
@@ -62,18 +60,16 @@ export function PasswordResetForm(props: PasswordResetFormProps) {
         }}
       />
       {reset.isError && (
-        <p role="alert" className={css({ fontSize: 'sm', color: 'red.600' })}>
+        <Alert>
           {reset.error instanceof DetailedError && reset.error.statusCode === 401
             ? 'リンクが無効か、期限が切れています。もう一度メールを受け取ってください。'
             : 'パスワードを変更できませんでした。入力内容を確認してください。'}
-        </p>
+        </Alert>
       )}
       <Button type="submit" disabled={reset.isPending}>
         パスワードを変更
       </Button>
-      <RouteLink to="/forgot-password" variant="link">
-        もう一度メールを受け取る
-      </RouteLink>
+      <PageLink to="/forgot-password">もう一度メールを受け取る</PageLink>
     </form>
   )
 }

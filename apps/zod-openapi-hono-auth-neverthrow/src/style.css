@@ -20,6 +20,7 @@
     /* スクロールバーとブラウザ標準の部品も、デザイントークンと同じくシステムの配色に従う。 */
     color-scheme: light dark;
     -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
   }
 
   body {

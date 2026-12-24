@@ -1,9 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import { DetailedError } from 'hono/client'
 import { useForm } from 'react-hook-form'
 
+import { Alert } from '@/components/alert'
+import { Button } from '@/components/button'
 import { TextField } from '@/components/text-field'
+import { PageLink } from '@/features/auth/page-link'
 import { getMeQueryOptions, usePostSessionSecondFactor } from '@/hooks'
 
 /**
@@ -37,8 +40,8 @@ export function SecondFactorForm() {
       }}
       className="flex flex-col gap-4"
     >
-      <h1 className="text-2xl font-bold">2 段階認証</h1>
-      <p className="text-gray-600">
+      <h1 className="text-xl leading-tight font-bold">2 段階認証</h1>
+      <p className="text-text-muted">
         認証アプリの 6 桁のコードか、リカバリーコードを入力してください。
       </p>
       <TextField
@@ -49,7 +52,7 @@ export function SecondFactorForm() {
         autoComplete="one-time-code"
       />
       {verify.isError && (
-        <p role="alert" className="text-sm text-red-600">
+        <Alert>
           {status === 401 &&
             'コードが違うか、ログインの期限が切れています。もう一度入力するか、ログインし直してください。'}
           {status === 429 &&
@@ -57,18 +60,12 @@ export function SecondFactorForm() {
           {status !== 401 &&
             status !== 429 &&
             'ログインできませんでした。コードを確認してください。'}
-        </p>
+        </Alert>
       )}
-      <button
-        type="submit"
-        disabled={verify.isPending}
-        className="rounded bg-orange-500 px-4 py-2 font-bold text-white disabled:opacity-50"
-      >
+      <Button type="submit" disabled={verify.isPending}>
         確認
-      </button>
-      <Link to="/" className="text-sm text-orange-600 underline">
-        ログインに戻る
-      </Link>
+      </Button>
+      <PageLink to="/">ログインに戻る</PageLink>
     </form>
   )
 }

@@ -8,21 +8,26 @@ type SectionProps = {
   readonly children: ReactNode
 }
 
-/** 見出し付きの枠。ページの中の 1 つのまとまり。 */
+/**
+ * カードの中の、見出しを持つ一区切り。アカウントの 2 段階認証の設定と、ログイン中の端末の一覧に使う。
+ * 見出しは `<h2>` で、ページの `<h1>` の下に来る。
+ */
 export function Section(props: SectionProps) {
   return (
     <section
       className={css({
         display: 'flex',
         flexDirection: 'column',
-        gap: '3',
+        gap: 'md',
         rounded: 'md',
         borderWidth: '1px',
-        borderColor: 'gray.300',
-        p: '4',
+        borderColor: 'border',
+        p: 'lg',
       })}
     >
-      <h2 className={css({ fontWeight: 'bold' })}>{props.title}</h2>
+      <h2 className={css({ fontSize: 'md', fontWeight: 'bold', lineHeight: 1.25 })}>
+        {props.title}
+      </h2>
       {props.children}
     </section>
   )

@@ -1,7 +1,9 @@
-import { Link } from '@tanstack/react-router'
 import { useForm } from 'react-hook-form'
 
+import { Alert } from '@/components/alert'
+import { Button } from '@/components/button'
 import { TextField } from '@/components/text-field'
+import { PageLink } from '@/features/auth/page-link'
 import { usePostPasswordResets } from '@/hooks'
 
 /**
@@ -18,14 +20,12 @@ export function PasswordResetRequestForm() {
   if (request.isSuccess) {
     return (
       <div className="flex flex-col gap-4">
-        <h1 className="text-2xl font-bold">メールを確認してください</h1>
-        <p className="text-gray-600">
+        <h1 className="text-xl leading-tight font-bold">メールを確認してください</h1>
+        <p className="wrap-anywhere text-text-muted">
           {request.variables.json.email}{' '}
           にパスワードでログインするアカウントがあれば、新しいパスワードを設定するリンクをメールで送りました。
         </p>
-        <Link to="/" className="text-sm text-orange-600 underline">
-          ログインに戻る
-        </Link>
+        <PageLink to="/">ログインに戻る</PageLink>
       </div>
     )
   }
@@ -39,7 +39,7 @@ export function PasswordResetRequestForm() {
       }}
       className="flex flex-col gap-4"
     >
-      <h1 className="text-2xl font-bold">パスワードの再設定</h1>
+      <h1 className="text-xl leading-tight font-bold">パスワードの再設定</h1>
       <TextField
         {...register('email')}
         label="メールアドレス"
@@ -49,20 +49,12 @@ export function PasswordResetRequestForm() {
         autoComplete="email"
       />
       {request.isError && (
-        <p role="alert" className="text-sm text-red-600">
-          メールを送れませんでした。メールアドレスを確認してください。
-        </p>
+        <Alert>メールを送れませんでした。メールアドレスを確認してください。</Alert>
       )}
-      <button
-        type="submit"
-        disabled={request.isPending}
-        className="rounded bg-orange-500 px-4 py-2 font-bold text-white disabled:opacity-50"
-      >
+      <Button type="submit" disabled={request.isPending}>
         再設定のメールを送る
-      </button>
-      <Link to="/" className="text-sm text-orange-600 underline">
-        ログインに戻る
-      </Link>
+      </Button>
+      <PageLink to="/">ログインに戻る</PageLink>
     </form>
   )
 }

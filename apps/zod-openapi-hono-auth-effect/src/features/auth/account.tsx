@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 
+import { Button } from '@/components/button'
 import { Devices } from '@/features/auth/devices'
 import { TwoStepVerification } from '@/features/auth/two-step-verification'
 import { getMeKey, useDeleteMe, useDeleteSession } from '@/hooks'
@@ -48,23 +49,22 @@ export function Account(props: {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-bold">ようこそ、{props.name} さん</h1>
-      <p className="text-gray-600">{props.email}</p>
+      <h1 className="text-xl leading-tight font-bold wrap-anywhere">ようこそ、{props.name} さん</h1>
+      <p className="wrap-anywhere text-text-muted">{props.email}</p>
       <TwoStepVerification totpEnabled={props.totpEnabled} />
       <Devices />
-      <button
-        type="button"
+      <Button
         disabled={isPending}
         onClick={() => {
           toast.dismiss(CONFIRM_LEAVE_TOAST)
           logout.mutate({ cookie: {} })
         }}
-        className="rounded bg-orange-500 px-4 py-2 font-bold text-white disabled:opacity-50"
       >
         ログアウト
-      </button>
-      <button
-        type="button"
+      </Button>
+      <Button
+        variant="dangerLink"
+        size="small"
         disabled={isPending}
         onClick={() => {
           toast(
@@ -72,25 +72,25 @@ export function Account(props: {
               <div className="flex flex-col gap-3">
                 <p>退会すると元に戻せません。退会しますか？</p>
                 <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="small"
                     onClick={() => {
                       toast.dismiss(confirmation.id)
                     }}
-                    className="rounded border border-gray-300 px-3 py-1 text-sm"
                   >
                     キャンセル
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    variant="danger"
+                    size="small"
                     onClick={() => {
                       toast.dismiss(confirmation.id)
                       leave.mutate()
                     }}
-                    className="rounded bg-red-600 px-3 py-1 text-sm font-bold text-white"
                   >
                     退会する
-                  </button>
+                  </Button>
                 </div>
               </div>
             ),
@@ -101,10 +101,9 @@ export function Account(props: {
             },
           )
         }}
-        className="text-sm text-red-600 underline disabled:opacity-50"
       >
         退会
-      </button>
+      </Button>
     </div>
   )
 }

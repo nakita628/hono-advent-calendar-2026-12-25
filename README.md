@@ -10,7 +10,7 @@ pnpm monorepo。Hono + Zod OpenAPI の認証を、エラー処理の書き方を
 | [`e2e`](e2e/README.md) | 3 アプリに同じテストを流す Playwright の E2E（カバレッジ 100%） |
 | [`packages/tsconfig`](packages/tsconfig/base.json) | 共通の tsconfig（`@packages/tsconfig/base.json`） |
 
-構成は 3 アプリ共通: TypeSpec（`main.tsp`）→ hono-takibi → Hono API（`/api`）、TanStack Router、Cloudflare Workers。CSS は `apps/zod-openapi-hono-auth` が [Panda CSS](https://panda-css.com)、`apps/zod-openapi-hono-auth-effect` が Tailwind CSS、`apps/zod-openapi-hono-auth-neverthrow` が [StyleX](https://stylexjs.com/)。
+構成は 3 アプリ共通: TypeSpec（`main.tsp`）→ hono-takibi → Hono API（`/api`）、TanStack Router、Cloudflare Workers。CSS は `apps/zod-openapi-hono-auth` が [Panda CSS](https://panda-css.com)、`apps/zod-openapi-hono-auth-effect` が Tailwind CSS、`apps/zod-openapi-hono-auth-neverthrow` が [StyleX](https://stylexjs.com/)。書き方は違っても、画面の見た目は 3 アプリとも同じ。
 
 3 アプリとも、同じ API・同じ DB で次の認証を実装済み。
 
@@ -20,7 +20,7 @@ pnpm monorepo。Hono + Zod OpenAPI の認証を、エラー処理の書き方を
 - ログイン中の端末の一覧。ほかの端末を、1 台ずつ、またはまとめてログアウトさせる
 - 退会。アカウントの状態は `user_tmp`（仮登録）→ `user_active`（有効）→ `user_leave`（退会）と、行を次のテーブルに移して表す（[DB の設計](apps/zod-openapi-hono-auth-effect/README.md#db)）
 
-画面の動き（素の TypeScript 版。[E2E](e2e/README.md#動作確認の-gif) のテストを録画したもので、GitHub / Google の認可画面はテスト用の代わり）:
+画面の動き（素の TypeScript 版。見た目も動きも 3 アプリで同じ。[E2E](e2e/README.md#動作確認の-gif) のテストを録画したもので、GitHub / Google の認可画面はテスト用の代わり）:
 
 | 登録 | ログイン | パスワードの再設定 |
 | --- | --- | --- |

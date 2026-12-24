@@ -1,5 +1,7 @@
 import { useState } from 'react'
 
+import { Alert } from '@/components/alert'
+import { Button, ButtonLink } from '@/components/button'
 import { EmailVerificationForm } from '@/features/auth/email-verification-form'
 import { LoginForm } from '@/features/auth/login-form'
 
@@ -16,26 +18,19 @@ export function AuthForm(props: { readonly hasOauthError: boolean }) {
   return (
     <div className="flex flex-col gap-4">
       {isSignup ? <EmailVerificationForm /> : <LoginForm />}
-      <a href="/api/oauth/github" className="rounded border border-gray-300 px-4 py-2 text-center">
-        GitHub でログイン
-      </a>
-      <a href="/api/oauth/google" className="rounded border border-gray-300 px-4 py-2 text-center">
-        Google でログイン
-      </a>
-      {props.hasOauthError && (
-        <p role="alert" className="text-sm text-red-600">
-          外部アカウントでログインできませんでした。
-        </p>
-      )}
-      <button
-        type="button"
+      <hr className="w-full border-border" />
+      <ButtonLink href="/api/oauth/github">GitHub でログイン</ButtonLink>
+      <ButtonLink href="/api/oauth/google">Google でログイン</ButtonLink>
+      {props.hasOauthError && <Alert>外部アカウントでログインできませんでした。</Alert>}
+      <Button
+        variant="link"
+        size="small"
         onClick={() => {
           setIsSignup(!isSignup)
         }}
-        className="text-sm text-orange-600 underline"
       >
         {isSignup ? 'アカウントをお持ちの方はこちら' : 'アカウントを作成'}
-      </button>
+      </Button>
     </div>
   )
 }

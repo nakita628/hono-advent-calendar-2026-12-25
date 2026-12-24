@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { css } from 'styled-system/css'
 
+import { Alert } from '@/components/alert'
 import { Button } from '@/components/button'
 import { TextField } from '@/components/text-field'
 import { usePostEmailVerifications } from '@/hooks'
@@ -18,9 +19,11 @@ export function EmailVerificationForm() {
 
   if (start.isSuccess) {
     return (
-      <div className={css({ display: 'flex', flexDirection: 'column', gap: '4' })}>
-        <h1 className={css({ fontSize: '2xl', fontWeight: 'bold' })}>メールを確認してください</h1>
-        <p className={css({ color: 'gray.600' })}>
+      <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
+        <h1 className={css({ fontSize: 'xl', fontWeight: 'bold', lineHeight: 1.25 })}>
+          メールを確認してください
+        </h1>
+        <p className={css({ overflowWrap: 'anywhere', color: 'textMuted' })}>
           {start.variables.json.email}{' '}
           にメールを送りました。メールのリンクを開いて、登録を完了してください。
         </p>
@@ -34,9 +37,9 @@ export function EmailVerificationForm() {
         event.preventDefault()
         start.mutate({ json: { email } })
       }}
-      className={css({ display: 'flex', flexDirection: 'column', gap: '4' })}
+      className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}
     >
-      <h1 className={css({ fontSize: '2xl', fontWeight: 'bold' })}>登録</h1>
+      <h1 className={css({ fontSize: 'xl', fontWeight: 'bold', lineHeight: 1.25 })}>登録</h1>
       <TextField
         label="メールアドレス"
         type="email"
@@ -48,11 +51,7 @@ export function EmailVerificationForm() {
           setEmail(event.target.value)
         }}
       />
-      {start.isError && (
-        <p role="alert" className={css({ fontSize: 'sm', color: 'red.600' })}>
-          メールを送れませんでした。メールアドレスを確認してください。
-        </p>
-      )}
+      {start.isError && <Alert>メールを送れませんでした。メールアドレスを確認してください。</Alert>}
       <Button type="submit" disabled={start.isPending}>
         登録のメールを送る
       </Button>

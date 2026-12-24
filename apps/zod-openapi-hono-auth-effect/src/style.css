@@ -1,1 +1,102 @@
 @import 'tailwindcss';
+
+/*
+ * デザイントークン。見た目は 3 アプリで同じなので、値も素の版（panda.config.ts）と neverthrow 版
+ * （src/styles/tokens.stylex.ts）に揃える。
+ *
+ * Tailwind の既定の色・角丸・文字サイズは消してある。ここに無いもののクラス（`bg-orange-500` など）は
+ * CSS にならない。余白は 1 = 4px（`p-4` は 16px）。
+ *
+ * 色は、明るい配色と暗い配色の値を並べて書く。名前は見た目ではなく、何のための色かを表す。どちらの
+ * 配色でも、文字と背景のコントラストは 4.5:1 以上、操作部品の枠線は 3:1 以上にする（WCAG 2.2 AA）。
+ */
+@theme {
+  --color-*: initial;
+  --radius-*: initial;
+  --text-*: initial;
+
+  /* すべての後ろにあるページの背景 */
+  --color-background: light-dark(#faf7f2, #14110f);
+  /* カード・入力欄・トースト */
+  --color-surface: light-dark(#ffffff, #1f1b18);
+  /* ポインターが乗っている面 */
+  --color-surface-hover: light-dark(#f3ede4, #2b2520);
+  /* 区切るためだけの線 */
+  --color-border: light-dark(#e2d9cc, #3a332c);
+  /* 操作部品の縁 */
+  --color-border-strong: light-dark(#948a7e, #7d7368);
+  --color-text: light-dark(#1f1a15, #f5efe6);
+  --color-text-muted: light-dark(#6b6157, #a89d90);
+  /* 目を引くためのただ 1 つの色。主な操作とリンク */
+  --color-accent: light-dark(#c2410c, #fb923c);
+  --color-accent-hover: light-dark(#9a3412, #fdba74);
+  /* `accent` の上の文字 */
+  --color-on-accent: light-dark(#ffffff, #1f1a15);
+  /* エラーと、取り消せない操作 */
+  --color-danger: light-dark(#b91c1c, #f87171);
+  --color-danger-hover: light-dark(#991b1b, #fca5a5);
+  /* `danger` の上の文字 */
+  --color-on-danger: light-dark(#ffffff, #1f1a15);
+  /* エラーメッセージの背景 */
+  --color-danger-subtle: light-dark(#fef2f2, #2b1616);
+  --color-success: light-dark(#15803d, #4ade80);
+  /* フォーカスリング */
+  --color-focus: light-dark(#ea580c, #fdba74);
+  --color-shadow: light-dark(rgb(31 26 21 / 0.08), rgb(0 0 0 / 0.5));
+
+  --shadow-card: 0 1px 2px var(--color-shadow), 0 12px 32px var(--color-shadow);
+  --shadow-toast: 0 8px 24px var(--color-shadow);
+
+  --spacing: 4px;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 16px;
+
+  --font-sans: system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+  /* 1 文字ずつ読むキーやコード */
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-xl: 1.5rem;
+
+  --default-transition-duration: 120ms;
+  --default-transition-timing-function: ease;
+
+  /* トーストは下の端から出てきて、同じように消える。 */
+  --animate-toast-enter: toast-enter 250ms cubic-bezier(0.21, 1.02, 0.73, 1) forwards;
+  --animate-toast-leave: toast-leave 200ms cubic-bezier(0.21, 1.02, 0.73, 1) forwards;
+
+  @keyframes toast-enter {
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes toast-leave {
+    from {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: translateY(12px) scale(0.96);
+    }
+  }
+}
+
+@layer base {
+  :root {
+    /* `light-dark()` の値と、スクロールバーなどのブラウザ標準の部品を、システムの配色に従わせる。 */
+    color-scheme: light dark;
+  }
+
+  body {
+    -webkit-font-smoothing: antialiased;
+  }
+}

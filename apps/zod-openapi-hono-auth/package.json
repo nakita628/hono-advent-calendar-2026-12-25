@@ -32,6 +32,7 @@
     "otpauth": "^9.6.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-hot-toast": "^2.6.1",
     "resend": "^6.50.1",
     "uqr": "^0.1.3",
     "zod": "^4.6.7"
@@ -41,7 +42,6 @@
     "@packages/tsconfig": "workspace:*",
     "@pandacss/dev": "2.7.0",
     "@pandacss/preset-base": "2.7.0",
-    "@pandacss/preset-panda": "2.7.0",
     "@tanstack/react-query-devtools": "^5.108.4",
     "@tanstack/react-router-devtools": "^1.167.4",
     "@tanstack/router-plugin": "^1.170.0",

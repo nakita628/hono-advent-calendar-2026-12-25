@@ -18,7 +18,8 @@ const styles = stylex.create({
     borderColor: {
       default: colors.borderStrong,
       ':focus-visible': colors.focus,
-      ':hover': colors.text,
+      // 入力中は、ポインターが乗っていてもフォーカスの色にする。
+      ':hover': { default: colors.text, ':focus-visible': colors.focus },
     },
     borderRadius: radius.md,
     borderStyle: 'solid',

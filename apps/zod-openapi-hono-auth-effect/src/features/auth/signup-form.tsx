@@ -4,6 +4,8 @@ import { DetailedError } from 'hono/client'
 import { useForm } from 'react-hook-form'
 import toast from 'react-hot-toast'
 
+import { Alert } from '@/components/alert'
+import { Button } from '@/components/button'
 import { TextField } from '@/components/text-field'
 import { getMeQueryOptions, usePostUsers } from '@/hooks'
 
@@ -41,7 +43,7 @@ export function SignupForm(props: { readonly token: string }) {
       }}
       className="flex flex-col gap-4"
     >
-      <h1 className="text-2xl font-bold">登録を完了する</h1>
+      <h1 className="text-xl leading-tight font-bold">登録を完了する</h1>
       <TextField {...register('name')} label="名前" required maxLength={50} autoComplete="name" />
       <TextField
         {...register('password')}
@@ -53,19 +55,15 @@ export function SignupForm(props: { readonly token: string }) {
         autoComplete="new-password"
       />
       {signup.isError && (
-        <p role="alert" className="text-sm text-red-600">
+        <Alert>
           {status === 401 && 'リンクが無効か、期限が切れています。もう一度登録を始めてください。'}
           {status === 409 && 'このメールアドレスはすでに登録されています。'}
           {status !== 401 && status !== 409 && '登録できませんでした。入力内容を確認してください。'}
-        </p>
+        </Alert>
       )}
-      <button
-        type="submit"
-        disabled={signup.isPending}
-        className="rounded bg-orange-500 px-4 py-2 font-bold text-white disabled:opacity-50"
-      >
+      <Button type="submit" disabled={signup.isPending}>
         登録
-      </button>
+      </Button>
     </form>
   )
 }

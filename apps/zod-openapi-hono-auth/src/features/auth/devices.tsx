@@ -1,6 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
+import toast from 'react-hot-toast'
 import { css } from 'styled-system/css'
 
+import { Alert } from '@/components/alert'
 import { Button } from '@/components/button'
 import { Section } from '@/components/section'
 import {
@@ -21,12 +23,24 @@ export function Devices() {
   const devices = useMeDevices()
   const logout = useDeleteMeDevicesId({
     mutation: {
-      onSuccess: () => queryClient.invalidateQueries({ queryKey: getMeDevicesQueryKey() }),
+      onSuccess: () => {
+        toast.success('端末をログアウトしました。')
+        return queryClient.invalidateQueries({ queryKey: getMeDevicesQueryKey() })
+      },
+      onError: () => {
+        toast.error('端末をログアウトできませんでした。もう一度お試しください。')
+      },
     },
   })
   const logoutOthers = useDeleteMeDevices({
     mutation: {
-      onSuccess: () => queryClient.invalidateQueries({ queryKey: getMeDevicesQueryKey() }),
+      onSuccess: () => {
+        toast.success('ほかの端末をすべてログアウトしました。')
+        return queryClient.invalidateQueries({ queryKey: getMeDevicesQueryKey() })
+      },
+      onError: () => {
+        toast.error('端末をログアウトできませんでした。もう一度お試しください。')
+      },
     },
   })
   const isPending = logout.isPending || logoutOthers.isPending
@@ -34,17 +48,15 @@ export function Devices() {
   return (
     <Section title="ログイン中の端末">
       {devices.isPending && (
-        <p className={css({ fontSize: 'sm', color: 'gray.600' })}>読み込み中…</p>
+        <p className={css({ fontSize: 'sm', color: 'textMuted' })}>読み込み中…</p>
       )}
       {devices.isError && (
-        <p role="alert" className={css({ fontSize: 'sm', color: 'red.600' })}>
-          端末の一覧を読み込めませんでした。しばらくしてから再読み込みしてください。
-        </p>
+        <Alert>端末の一覧を読み込めませんでした。しばらくしてから再読み込みしてください。</Alert>
       )}
       {devices.data !== undefined && (
         <ul
           aria-label="ログイン中の端末"
-          className={css({ display: 'flex', flexDirection: 'column', gap: '3' })}
+          className={css({ display: 'flex', flexDirection: 'column', gap: 'md' })}
         >
           {devices.data.map((device) => (
             <li
@@ -53,12 +65,12 @@ export function Devices() {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: '3',
+                gap: 'md',
               })}
             >
-              <div className={css({ minW: '0', overflowWrap: 'anywhere' })}>
+              <div className={css({ minW: 0, overflowWrap: 'anywhere' })}>
                 <p>{device.name}</p>
-                <p className={css({ fontSize: 'sm', color: 'gray.600' })}>
+                <p className={css({ fontSize: 'sm', color: 'textMuted' })}>
                   最後に使った日時:{' '}
                   <time dateTime={device.lastUsedAt} className={css({ whiteSpace: 'nowrap' })}>
                     {new Date(device.lastUsedAt).toLocaleString('ja-JP', {
@@ -69,13 +81,14 @@ export function Devices() {
                 </p>
               </div>
               {device.current ? (
-                <span className={css({ flexShrink: '0', fontSize: 'sm', fontWeight: 'bold' })}>
+                <span className={css({ flexShrink: 0, fontSize: 'sm', fontWeight: 'bold' })}>
                   この端末
                 </span>
               ) : (
-                <div className={css({ flexShrink: '0' })}>
+                <div className={css({ flexShrink: 0 })}>
                   <Button
-                    variant="outline"
+                    variant="secondary"
+                    size="small"
                     aria-label={`${device.name} をログアウト`}
                     disabled={isPending}
                     onClick={() => {
@@ -92,11 +105,12 @@ export function Devices() {
       )}
       {devices.data?.some((device) => !device.current) === true && (
         <>
-          <p className={css({ fontSize: 'sm', color: 'gray.600' })}>
+          <p className={css({ fontSize: 'sm', color: 'textMuted' })}>
             ログアウトさせた端末は、最長 5 分で使えなくなります。
           </p>
           <Button
-            variant="outline"
+            variant="secondary"
+            size="small"
             disabled={isPending}
             onClick={() => {
               logoutOthers.mutate()
@@ -105,11 +119,6 @@ export function Devices() {
             ほかの端末をすべてログアウト
           </Button>
         </>
-      )}
-      {(logout.isError || logoutOthers.isError) && (
-        <p role="alert" className={css({ fontSize: 'sm', color: 'red.600' })}>
-          端末をログアウトできませんでした。もう一度お試しください。
-        </p>
       )}
     </Section>
   )

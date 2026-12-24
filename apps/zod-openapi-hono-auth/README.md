@@ -53,7 +53,7 @@ pnpm dev              # http://localhost:8787
 ```
 main.tsp            API の定義（TypeSpec）
 schema.prisma       DB の定義
-panda.config.ts     Panda CSS の設定
+panda.config.ts     Panda CSS の設定と、デザイントークン
 src/
   index.ts          Worker の入口（HTTP のリクエストと、日次の処理）
   api/
@@ -69,7 +69,7 @@ src/
     infra/          Drizzle（D1）と、回数制限（Rate Limiting バインディング）
   data/env.ts       環境変数の検証
   db/schema.ts      schema.prisma から生成（hekireki。編集しない）
-  components/       画面の部品（Panda CSS）
+  components/       画面の部品（Button・TextField・Alert・Card・Section・Toaster）
   features/auth/    画面（ログイン・登録・パスワードの再設定・2 段階認証・ログイン中の端末・アカウント）
   routes/           画面のルート（TanStack Router。/・/signup・/forgot-password・/reset-password・/second-factor）
   hooks/・lib/      main.tsp から生成（TanStack Query・Hono Client）
@@ -193,11 +193,11 @@ return c.body(null, 202, { 'Cache-Control': 'no-store' })
 
 画面と、ビルドした Worker の全体は、E2E が確かめる。3 アプリ共通で、リポジトリ直下の [`e2e/`](../../e2e/README.md) にある（直下で `pnpm e2e`）。カバレッジは画面と Worker の `src/` を合わせて 100%。
 
-## 画面（Panda CSS）
+## 画面のスタイル
 
-スタイルは [Panda CSS](https://panda-css.com) で書く。`css()` / `cva()` の呼び出しをビルド時に読み取り、使った分だけの CSS を出す。
+スタイルは [Panda CSS](https://panda-css.com) で書く。`css()` / `cva()` の呼び出しをビルド時に読み取り、使った分だけの CSS を出す。見た目は 3 アプリで同じで、違うのは書き方だけ（Effect 版は [Tailwind CSS](../zod-openapi-hono-auth-effect/README.md#画面のスタイル)、neverthrow 版は [StyleX](../zod-openapi-hono-auth-neverthrow/README.md#画面のスタイル)）。
 
-- `panda.config.ts`: 設定。v2 はプリセットを自動では入れないので、`@pandacss/preset-base`（`bg` や `px` などのユーティリティ）と `@pandacss/preset-panda`（色・余白などのテーマ）を指定している
+- `panda.config.ts`: 設定と、デザイントークン（色・余白・角丸・文字）。色は明るい配色（`base`）と暗い配色（`_osDark`）の値を一緒に書く。既定のテーマ（`@pandacss/preset-panda`）は入れず、ユーティリティ（`bg` や `px` など）を持つ `@pandacss/preset-base` だけを使う
 - `postcss.config.cjs`: Vite が CSS を処理するときに Panda を通す
 - `src/index.css`: `@layer reset, base, tokens, recipes, utilities;` の 1 行。Panda がここに CSS を出す
 - `styled-system/`: `panda codegen` が生成する `css()` などのランタイム。`pnpm install`（`prepare`）と `pnpm build` で作り直す
@@ -205,8 +205,12 @@ return c.body(null, 202, { 'Cache-Control': 'no-store' })
 ```tsx
 import { css } from 'styled-system/css'
 
-;<h1 className={css({ fontSize: '2xl', fontWeight: 'bold' })}>ログイン</h1>
+;<h1 className={css({ fontSize: 'xl', fontWeight: 'bold', lineHeight: 1.25 })}>ログイン</h1>
 ```
+
+- `src/components/button.tsx`: ボタンとリンクの見た目は、`cva()` の `variant`（どんな操作か）と `size` だけで決まる。`className` は受け取らない
+- お知らせ（「退会しました。」など）と退会の確認は、[react-hot-toast](https://react-hot-toast.com) のトーストで出す。キューとタイマーはライブラリに任せ、見た目だけを `src/components/toaster.tsx` で描く
+- 文字と背景のコントラストは、どちらの配色でも 4.5:1 以上、入力欄やボタンの枠は 3:1 以上にしている
 
 ## 含めていないもの
 

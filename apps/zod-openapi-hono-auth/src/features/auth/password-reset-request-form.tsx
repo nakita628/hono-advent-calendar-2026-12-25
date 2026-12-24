@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { css } from 'styled-system/css'
 
-import { Button, RouteLink } from '@/components/button'
+import { Alert } from '@/components/alert'
+import { Button, PageLink } from '@/components/button'
 import { TextField } from '@/components/text-field'
 import { usePostPasswordResets } from '@/hooks'
 
@@ -18,15 +19,15 @@ export function PasswordResetRequestForm() {
 
   if (request.isSuccess) {
     return (
-      <div className={css({ display: 'flex', flexDirection: 'column', gap: '4' })}>
-        <h1 className={css({ fontSize: '2xl', fontWeight: 'bold' })}>メールを確認してください</h1>
-        <p className={css({ color: 'gray.600' })}>
+      <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
+        <h1 className={css({ fontSize: 'xl', fontWeight: 'bold', lineHeight: 1.25 })}>
+          メールを確認してください
+        </h1>
+        <p className={css({ overflowWrap: 'anywhere', color: 'textMuted' })}>
           {request.variables.json.email}{' '}
           にパスワードでログインするアカウントがあれば、新しいパスワードを設定するリンクをメールで送りました。
         </p>
-        <RouteLink to="/" variant="link">
-          ログインに戻る
-        </RouteLink>
+        <PageLink to="/">ログインに戻る</PageLink>
       </div>
     )
   }
@@ -37,9 +38,11 @@ export function PasswordResetRequestForm() {
         event.preventDefault()
         request.mutate({ json: { email } })
       }}
-      className={css({ display: 'flex', flexDirection: 'column', gap: '4' })}
+      className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}
     >
-      <h1 className={css({ fontSize: '2xl', fontWeight: 'bold' })}>パスワードの再設定</h1>
+      <h1 className={css({ fontSize: 'xl', fontWeight: 'bold', lineHeight: 1.25 })}>
+        パスワードの再設定
+      </h1>
       <TextField
         label="メールアドレス"
         type="email"
@@ -52,16 +55,12 @@ export function PasswordResetRequestForm() {
         }}
       />
       {request.isError && (
-        <p role="alert" className={css({ fontSize: 'sm', color: 'red.600' })}>
-          メールを送れませんでした。メールアドレスを確認してください。
-        </p>
+        <Alert>メールを送れませんでした。メールアドレスを確認してください。</Alert>
       )}
       <Button type="submit" disabled={request.isPending}>
         再設定のメールを送る
       </Button>
-      <RouteLink to="/" variant="link">
-        ログインに戻る
-      </RouteLink>
+      <PageLink to="/">ログインに戻る</PageLink>
     </form>
   )
 }

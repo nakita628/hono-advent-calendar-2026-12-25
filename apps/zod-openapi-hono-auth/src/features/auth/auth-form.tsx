@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { css } from 'styled-system/css'
 
-import { Button, LinkButton } from '@/components/button'
+import { Alert } from '@/components/alert'
+import { Button, ButtonLink } from '@/components/button'
 import { EmailVerificationForm } from '@/features/auth/email-verification-form'
 import { LoginForm } from '@/features/auth/login-form'
 
@@ -21,17 +22,15 @@ export function AuthForm(props: AuthFormProps) {
   const [isSignup, setIsSignup] = useState(false)
 
   return (
-    <div className={css({ display: 'flex', flexDirection: 'column', gap: '4' })}>
+    <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
       {isSignup ? <EmailVerificationForm /> : <LoginForm />}
-      <LinkButton href="/api/oauth/github">GitHub でログイン</LinkButton>
-      <LinkButton href="/api/oauth/google">Google でログイン</LinkButton>
-      {props.hasOauthError && (
-        <p role="alert" className={css({ fontSize: 'sm', color: 'red.600' })}>
-          外部アカウントでログインできませんでした。
-        </p>
-      )}
+      <hr className={css({ w: '100%', borderColor: 'border' })} />
+      <ButtonLink href="/api/oauth/github">GitHub でログイン</ButtonLink>
+      <ButtonLink href="/api/oauth/google">Google でログイン</ButtonLink>
+      {props.hasOauthError && <Alert>外部アカウントでログインできませんでした。</Alert>}
       <Button
         variant="link"
+        size="small"
         onClick={() => {
           setIsSignup(!isSignup)
         }}

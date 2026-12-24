@@ -3,6 +3,9 @@ import { DetailedError } from 'hono/client'
 import { useForm } from 'react-hook-form'
 import toast from 'react-hot-toast'
 
+import { Alert } from '@/components/alert'
+import { Button } from '@/components/button'
+import { Section } from '@/components/section'
 import { TextField } from '@/components/text-field'
 import { getMeKey, useDeleteMeTotp } from '@/hooks'
 
@@ -27,9 +30,8 @@ export function TotpTurnOffForm() {
     turnOff.error instanceof DetailedError ? turnOff.error.statusCode : undefined
 
   return (
-    <section className="flex flex-col gap-3 rounded border border-gray-300 p-4">
-      <h2 className="font-bold">2 段階認証</h2>
-      <p className="text-sm text-gray-600">
+    <Section title="2 段階認証">
+      <p className="text-sm text-text-muted">
         有効です。ログインのときに認証アプリのコードを求めます。無効にするときにもコードが必要です。
       </p>
       <form
@@ -48,23 +50,19 @@ export function TotpTurnOffForm() {
           autoComplete="one-time-code"
         />
         {turnOff.isError && (
-          <p role="alert" className="text-sm text-red-600">
+          <Alert>
             {status === 403 && 'コードが違います。'}
             {status === 429 &&
               'コードの間違いが続いたため、しばらく受け付けません。時間をおいてやり直してください。'}
             {status !== 403 &&
               status !== 429 &&
               '無効にできませんでした。コードを確認してください。'}
-          </p>
+          </Alert>
         )}
-        <button
-          type="submit"
-          disabled={turnOff.isPending}
-          className="rounded border border-gray-300 px-4 py-2 text-sm disabled:opacity-50"
-        >
+        <Button type="submit" variant="secondary" size="small" disabled={turnOff.isPending}>
           無効にする
-        </button>
+        </Button>
       </form>
-    </section>
+    </Section>
   )
 }

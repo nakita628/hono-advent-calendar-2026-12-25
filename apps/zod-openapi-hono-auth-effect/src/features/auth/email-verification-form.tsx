@@ -1,5 +1,7 @@
 import { useForm } from 'react-hook-form'
 
+import { Alert } from '@/components/alert'
+import { Button } from '@/components/button'
 import { TextField } from '@/components/text-field'
 import { usePostEmailVerifications } from '@/hooks'
 
@@ -17,8 +19,8 @@ export function EmailVerificationForm() {
   if (start.isSuccess) {
     return (
       <div className="flex flex-col gap-4">
-        <h1 className="text-2xl font-bold">メールを確認してください</h1>
-        <p className="text-gray-600">
+        <h1 className="text-xl leading-tight font-bold">メールを確認してください</h1>
+        <p className="wrap-anywhere text-text-muted">
           {start.variables.json.email}{' '}
           にメールを送りました。メールのリンクを開いて、登録を完了してください。
         </p>
@@ -35,7 +37,7 @@ export function EmailVerificationForm() {
       }}
       className="flex flex-col gap-4"
     >
-      <h1 className="text-2xl font-bold">登録</h1>
+      <h1 className="text-xl leading-tight font-bold">登録</h1>
       <TextField
         {...register('email')}
         label="メールアドレス"
@@ -44,18 +46,10 @@ export function EmailVerificationForm() {
         maxLength={254}
         autoComplete="email"
       />
-      {start.isError && (
-        <p role="alert" className="text-sm text-red-600">
-          メールを送れませんでした。メールアドレスを確認してください。
-        </p>
-      )}
-      <button
-        type="submit"
-        disabled={start.isPending}
-        className="rounded bg-orange-500 px-4 py-2 font-bold text-white disabled:opacity-50"
-      >
+      {start.isError && <Alert>メールを送れませんでした。メールアドレスを確認してください。</Alert>}
+      <Button type="submit" disabled={start.isPending}>
         登録のメールを送る
-      </button>
+      </Button>
     </form>
   )
 }

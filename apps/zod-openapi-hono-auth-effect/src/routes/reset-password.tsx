@@ -1,5 +1,8 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 
+import { Alert } from '@/components/alert'
+import { Card } from '@/components/card'
+import { PageLink } from '@/features/auth/page-link'
 import { PasswordResetForm } from '@/features/auth/password-reset-form'
 
 export const Route = createFileRoute('/reset-password')({
@@ -18,19 +21,15 @@ export const Route = createFileRoute('/reset-password')({
 function RouteComponent() {
   const { token } = Route.useRouteContext()
   return (
-    <main className="mx-auto max-w-sm p-8">
+    <Card>
       {token === null ? (
         <div className="flex flex-col gap-4">
-          <p role="alert" className="text-red-600">
-            リンクが正しくありません。もう一度メールを受け取ってください。
-          </p>
-          <Link to="/forgot-password" className="text-sm text-orange-600 underline">
-            パスワードを再設定
-          </Link>
+          <Alert>リンクが正しくありません。もう一度メールを受け取ってください。</Alert>
+          <PageLink to="/forgot-password">パスワードを再設定</PageLink>
         </div>
       ) : (
         <PasswordResetForm token={token} />
       )}
-    </main>
+    </Card>
   )
 }

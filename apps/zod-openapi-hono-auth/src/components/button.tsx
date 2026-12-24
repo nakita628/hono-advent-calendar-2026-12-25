@@ -1,75 +1,125 @@
-import { createLink } from '@tanstack/react-router'
-import type { ComponentProps } from 'react'
+import { Link } from '@tanstack/react-router'
+import type { LinkProps } from '@tanstack/react-router'
+import type { ComponentProps, ReactNode } from 'react'
 import { cva } from 'styled-system/css'
 
 const button = cva({
-  base: { cursor: 'pointer', _disabled: { opacity: 0.5, cursor: 'not-allowed' } },
+  base: {
+    display: 'inline-flex',
+    cursor: 'pointer',
+    alignItems: 'center',
+    justifyContent: 'center',
+    rounded: 'md',
+    borderWidth: '1px',
+    textAlign: 'center',
+    fontFamily: 'sans',
+    lineHeight: 1.5,
+    outlineWidth: '2px',
+    outlineStyle: { base: 'none', _focusVisible: 'solid' },
+    outlineOffset: '2px',
+    outlineColor: 'focus',
+    transitionDuration: '120ms',
+    transitionProperty: 'background-color, border-color, color',
+    // 無効なボタンはポインターに反応しないので、ホバーの色も出ない。
+    _disabled: { opacity: 0.5, pointerEvents: 'none' },
+  },
+  // タッチ画面では、タップの後も `:hover` が残る。ホバーの色は、本物のポインターがあるときだけにする。
   variants: {
     variant: {
-      /** フォームの主な操作 */
+      /** その画面の主な操作 */
       primary: {
-        rounded: 'md',
-        bg: 'orange.500',
-        px: '4',
-        py: '2',
+        borderColor: 'transparent',
+        bg: { base: 'accent', '@media (hover: hover)': { _hover: 'accentHover' } },
         fontWeight: 'bold',
-        color: 'white',
+        color: 'onAccent',
       },
       /** 主な操作の隣に置く操作 */
-      outline: {
-        rounded: 'md',
-        borderWidth: '1px',
-        borderColor: 'gray.300',
-        px: '4',
-        py: '2',
-        textAlign: 'center',
+      secondary: {
+        borderColor: 'borderStrong',
+        bg: { base: 'surface', '@media (hover: hover)': { _hover: 'surfaceHover' } },
+        fontWeight: 'bold',
+        color: 'text',
       },
       /** 取り消せない操作 */
       danger: {
-        rounded: 'md',
-        bg: 'red.600',
-        px: '4',
-        py: '2',
+        borderColor: 'transparent',
+        bg: { base: 'danger', '@media (hover: hover)': { _hover: 'dangerHover' } },
         fontWeight: 'bold',
-        color: 'white',
+        color: 'onDanger',
       },
-      /** 重要度の低い操作。リンクとして表示する */
+      /** リンクのように見せる操作 */
       link: {
-        textAlign: 'center',
-        fontSize: 'sm',
-        color: 'orange.600',
+        borderColor: 'transparent',
+        color: { base: 'accent', '@media (hover: hover)': { _hover: 'accentHover' } },
+        textDecoration: 'underline',
+      },
+      /** 取り消せない操作へのリンク */
+      dangerLink: {
+        borderColor: 'transparent',
+        color: { base: 'danger', '@media (hover: hover)': { _hover: 'dangerHover' } },
         textDecoration: 'underline',
       },
     },
+    size: {
+      medium: { px: 'lg', py: 'sm', fontSize: 'md' },
+      small: { px: 'md', py: 'xs', fontSize: 'sm' },
+    },
   },
-  defaultVariants: { variant: 'primary' },
 })
 
-type ButtonVariant = 'primary' | 'outline' | 'danger' | 'link'
-
-type ButtonProps = Omit<ComponentProps<'button'>, 'className'> & {
-  /** ボタンの見た目。省略すると `primary` */
-  readonly variant?: ButtonVariant
+type Look = {
+  /** どんな操作か。見た目はここから決まる */
+  readonly variant?: 'primary' | 'secondary' | 'danger' | 'link' | 'dangerLink'
+  /** 大きさ。省略すると `medium` */
+  readonly size?: 'medium' | 'small'
 }
 
-/** ボタン。`type="submit"` を渡さない限り、フォームを送信しない。 */
-export function Button({ variant = 'primary', type = 'button', ...props }: ButtonProps) {
-  return <button {...props} type={type} className={button({ variant })} />
+type ButtonProps = Omit<ComponentProps<'button'>, 'className' | 'style'> & Look
+
+/**
+ * ボタン。見た目は `variant` と `size` だけで決まる。`className` と `style` は受け取らないので、
+ * アプリのボタンは必ずどれかのバリアントになる。`type="submit"` を渡さない限り、フォームを送信しない。
+ */
+export function Button({
+  variant = 'primary',
+  size = 'medium',
+  type = 'button',
+  ...props
+}: ButtonProps) {
+  return <button {...props} type={type} className={button({ variant, size })} />
 }
 
-type LinkButtonProps = Omit<ComponentProps<'a'>, 'className'> & {
-  /** リンクの見た目。省略すると `outline` */
-  readonly variant?: ButtonVariant
-}
+type ButtonLinkProps = Omit<ComponentProps<'a'>, 'className' | 'style'> & Look
 
-/** ボタンに見えるリンク（ページ内の操作ではなく、画面遷移）。 */
-export function LinkButton({ variant = 'outline', children, ...props }: LinkButtonProps) {
+/**
+ * ボタンのように見えるリンク。ページ遷移になる操作に使う。サーバーがリダイレクトで答える、
+ * プロバイダーでのログインがそれ。
+ */
+export function ButtonLink({
+  variant = 'secondary',
+  size = 'medium',
+  children,
+  ...props
+}: ButtonLinkProps) {
   return (
-    <a {...props} className={button({ variant })}>
+    <a {...props} className={button({ variant, size })}>
       {children}
     </a>
   )
 }
 
-/** 画面の中の別のページへのリンク。見た目は LinkButton と同じで、行き先（`to`）はルートの型で決まる。 */
-export const RouteLink = createLink(LinkButton)
+type PageLinkProps = {
+  /** 行き先。アプリにルートのあるパスしか渡せない */
+  readonly to: NonNullable<LinkProps['to']>
+  /** リンクの文字 */
+  readonly children: ReactNode
+}
+
+/** アプリの別のページへの、文字のリンク。ルーターのリンクなので、再読み込みせずにページが変わる。 */
+export function PageLink(props: PageLinkProps) {
+  return (
+    <Link to={props.to} className={button({ variant: 'link', size: 'small' })}>
+      {props.children}
+    </Link>
+  )
+}

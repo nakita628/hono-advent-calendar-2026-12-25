@@ -21,8 +21,17 @@ export default defineConfig<object, { app: string }>({
     // ブラウザを、テストのサーバーのほかには繋がらないようにする。
     launchOptions: { args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost'] },
   },
-  projects: Object.entries(apps).flatMap(([name, app]) => [
-    { name: `${name}-build`, testDir: '.', testMatch: 'build.setup.ts', use: { app } },
-    { name, dependencies: [`${name}-build`], use: { app } },
-  ]),
+  projects: [
+    ...Object.entries(apps).flatMap(([name, app]) => [
+      { name: `${name}-build`, testDir: '.', testMatch: 'build.setup.ts', use: { app } },
+      { name, testIgnore: 'look.spec.ts', dependencies: [`${name}-build`], use: { app } },
+    ]),
+    // 3 つのアプリの画面を撮り、互いに比べる。比べる元の画像は毎回撮り直すので、git には入れない。
+    {
+      name: 'look',
+      testMatch: 'look.spec.ts',
+      dependencies: Object.keys(apps).map((name) => `${name}-build`),
+      snapshotPathTemplate: 'test-results/look/{arg}{ext}',
+    },
+  ],
 })

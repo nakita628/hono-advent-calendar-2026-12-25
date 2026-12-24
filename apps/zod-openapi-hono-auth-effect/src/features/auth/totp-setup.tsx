@@ -3,6 +3,9 @@ import { DetailedError } from 'hono/client'
 import { useForm } from 'react-hook-form'
 import { renderSVG } from 'uqr'
 
+import { Alert } from '@/components/alert'
+import { Button, ButtonLink } from '@/components/button'
+import { Section } from '@/components/section'
 import { TextField } from '@/components/text-field'
 import { getMeKey, usePutMeTotp } from '@/hooks'
 
@@ -28,9 +31,8 @@ export function TotpSetup(props: {
 
   if (confirm.data !== undefined) {
     return (
-      <section className="flex flex-col gap-3 rounded border border-gray-300 p-4">
-        <h2 className="font-bold">リカバリーコード</h2>
-        <p className="text-sm text-gray-600">
+      <Section title="リカバリーコード">
+        <p className="text-sm text-text-muted">
           2
           段階認証を有効にしました。スマートフォンが手元に無いときは、認証アプリのコードの代わりに、このコードでログインできます。1
           つにつき 1 回だけ使えます。表示するのは今だけなので、安全な場所に保管してください。
@@ -40,41 +42,36 @@ export function TotpSetup(props: {
             <li key={code}>{code}</li>
           ))}
         </ul>
-        <a
+        <ButtonLink
+          size="small"
           href={`data:text/plain;charset=utf-8,${encodeURIComponent(`${confirm.data.recoveryCodes.join('\n')}\n`)}`}
           download="recovery-codes.txt"
-          className="rounded border border-gray-300 px-4 py-2 text-center text-sm"
         >
           ダウンロード
-        </a>
-        <button
-          type="button"
-          onClick={props.onClose}
-          className="rounded bg-orange-500 px-4 py-2 font-bold text-white disabled:opacity-50"
-        >
-          コードを保管しました
-        </button>
-      </section>
+        </ButtonLink>
+        <Button onClick={props.onClose}>コードを保管しました</Button>
+      </Section>
     )
   }
 
   return (
-    <section className="flex flex-col gap-3 rounded border border-gray-300 p-4">
-      <h2 className="font-bold">2 段階認証の設定</h2>
-      <p className="text-sm text-gray-600">
+    <Section title="2 段階認証の設定">
+      <p className="text-sm text-text-muted">
         認証アプリ（Google Authenticator や 1Password など）で QR コードを読み取ってください。
       </p>
+      {/* `border` はコードの周りの明るい余白で、単位はモジュール。規格は 4 を求めていて、暗い色の
+          カードの上では、ほかに明るい部分が無い。 */}
       <img
-        src={`data:image/svg+xml;utf8,${encodeURIComponent(renderSVG(props.uri))}`}
+        src={`data:image/svg+xml;utf8,${encodeURIComponent(renderSVG(props.uri, { border: 4 }))}`}
         alt="認証アプリで読み取る QR コード"
-        className="mx-auto h-48 w-48"
+        className="h-auto w-54 max-w-full self-center rounded-sm"
       />
-      <p className="text-sm text-gray-600">
+      <p className="text-sm text-text-muted">
         読み取れないときは、このキーを認証アプリに入力してください。
       </p>
       <code
         aria-label="セットアップキー"
-        className="rounded bg-gray-100 p-2 text-center text-sm break-all"
+        className="rounded-sm bg-surface-hover p-2 text-center font-mono text-sm wrap-anywhere"
       >
         {props.secret}
       </code>
@@ -96,25 +93,21 @@ export function TotpSetup(props: {
           autoComplete="one-time-code"
         />
         {confirm.isError && (
-          <p role="alert" className="text-sm text-red-600">
+          <Alert>
             {status === 403 && 'コードが違います。'}
             {status === 409 && '設定の期限が切れました。もう一度始めてください。'}
             {status !== 403 &&
               status !== 409 &&
               '有効にできませんでした。コードを確認してください。'}
-          </p>
+          </Alert>
         )}
-        <button
-          type="submit"
-          disabled={confirm.isPending}
-          className="rounded bg-orange-500 px-4 py-2 font-bold text-white disabled:opacity-50"
-        >
+        <Button type="submit" disabled={confirm.isPending}>
           有効にする
-        </button>
+        </Button>
       </form>
-      <button type="button" onClick={props.onClose} className="text-sm text-orange-600 underline">
+      <Button variant="link" size="small" onClick={props.onClose}>
         キャンセル
-      </button>
-    </section>
+      </Button>
+    </Section>
   )
 }

@@ -2,8 +2,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { DetailedError } from 'hono/client'
 import { useState } from 'react'
+import toast from 'react-hot-toast'
 import { css } from 'styled-system/css'
 
+import { Alert } from '@/components/alert'
 import { Button } from '@/components/button'
 import { TextField } from '@/components/text-field'
 import { getMeQueryOptions, usePostUsers } from '@/hooks'
@@ -30,6 +32,7 @@ export function SignupForm(props: SignupFormProps) {
     mutation: {
       onSuccess: (user) => {
         queryClient.setQueryData(getMeQueryOptions().queryKey, user)
+        toast.success('アカウントを作成しました。')
         return navigate({ to: '/', replace: true })
       },
     },
@@ -43,9 +46,11 @@ export function SignupForm(props: SignupFormProps) {
         event.preventDefault()
         signup.mutate({ json: { token: props.token, name, password } })
       }}
-      className={css({ display: 'flex', flexDirection: 'column', gap: '4' })}
+      className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}
     >
-      <h1 className={css({ fontSize: '2xl', fontWeight: 'bold' })}>登録を完了する</h1>
+      <h1 className={css({ fontSize: 'xl', fontWeight: 'bold', lineHeight: 1.25 })}>
+        登録を完了する
+      </h1>
       <TextField
         label="名前"
         required
@@ -69,11 +74,11 @@ export function SignupForm(props: SignupFormProps) {
         }}
       />
       {signup.isError && (
-        <p role="alert" className={css({ fontSize: 'sm', color: 'red.600' })}>
+        <Alert>
           {status === 401 && 'リンクが無効か、期限が切れています。もう一度登録を始めてください。'}
           {status === 409 && 'このメールアドレスはすでに登録されています。'}
           {status !== 401 && status !== 409 && '登録できませんでした。入力内容を確認してください。'}
-        </p>
+        </Alert>
       )}
       <Button type="submit" disabled={signup.isPending}>
         登録

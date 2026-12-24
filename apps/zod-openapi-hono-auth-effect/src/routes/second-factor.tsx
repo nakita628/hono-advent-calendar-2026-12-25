@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 
+import { Card } from '@/components/card'
 import { SecondFactorForm } from '@/features/auth/second-factor-form'
 
 export const Route = createFileRoute('/second-factor')({ component: RouteComponent })
@@ -10,8 +11,8 @@ export const Route = createFileRoute('/second-factor')({ component: RouteCompone
  */
 function RouteComponent() {
   return (
-    <main className="mx-auto max-w-sm p-8">
+    <Card>
       <SecondFactorForm />
-    </main>
+    </Card>
   )
 }

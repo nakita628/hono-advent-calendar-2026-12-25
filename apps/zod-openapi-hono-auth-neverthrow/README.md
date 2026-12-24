@@ -737,9 +737,9 @@ API が返すエラーの応答は RFC 9457 の problem details（`application/p
 | domain の答え        | 値か `undefined`。選択型は、リフレッシュの判断と、2 段階目のコードの種類・ロックだけ | 値か `undefined`。選択型は、リフレッシュの判断と、2 段階目のコードの種類・ロックだけ | 状態と判断はすべて選択型。ログインしてよいか、2 段階目が要るかも domain が決める |
 | メールのリンクの期限 | service の SQL（期限内の行だけを読む）                                               | service の SQL（期限内の行だけを読む）                                               | domain（読んだ行を、今の時刻と比べる）                                           |
 
-## 画面（StyleX）
+## 画面のスタイル
 
-スタイルは [StyleX](https://stylexjs.com/) で書く。`stylex.create()` に書いたスタイルをビルド時に読み取り、1 宣言 = 1 クラスの CSS にする。実行時に CSS を作る処理は無く、コンポーネントに残るのはクラス名の組み合わせだけ。
+スタイルは [StyleX](https://stylexjs.com/) で書く。`stylex.create()` に書いたスタイルをビルド時に読み取り、1 宣言 = 1 クラスの CSS にする。実行時に CSS を作る処理は無く、コンポーネントに残るのはクラス名の組み合わせだけ。見た目は 3 アプリで同じで、違うのは書き方だけ（素の版は [Panda CSS](../zod-openapi-hono-auth/README.md#画面のスタイル)、Effect 版は [Tailwind CSS](../zod-openapi-hono-auth-effect/README.md#画面のスタイル)）。
 
 ```tsx
 import * as stylex from '@stylexjs/stylex'

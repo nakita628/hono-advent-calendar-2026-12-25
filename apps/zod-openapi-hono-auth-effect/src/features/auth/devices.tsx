@@ -1,6 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 
+import { Alert } from '@/components/alert'
+import { Button } from '@/components/button'
+import { Section } from '@/components/section'
 import {
   getMeDevicesQueryKey,
   useDeleteMeDevices,
@@ -42,13 +45,10 @@ export function Devices() {
   const isPending = logout.isPending || logoutOthers.isPending
 
   return (
-    <section className="flex flex-col gap-3 rounded border border-gray-300 p-4">
-      <h2 className="font-bold">ログイン中の端末</h2>
-      {devices.isPending && <p className="text-sm text-gray-600">読み込み中…</p>}
+    <Section title="ログイン中の端末">
+      {devices.isPending && <p className="text-sm text-text-muted">読み込み中…</p>}
       {devices.isError && (
-        <p role="alert" className="text-sm text-red-600">
-          端末の一覧を読み込めませんでした。しばらくしてから再読み込みしてください。
-        </p>
+        <Alert>端末の一覧を読み込めませんでした。しばらくしてから再読み込みしてください。</Alert>
       )}
       {devices.data !== undefined && (
         <ul aria-label="ログイン中の端末" className="flex flex-col gap-3">
@@ -56,7 +56,7 @@ export function Devices() {
             <li key={device.id} className="flex items-center justify-between gap-3">
               <div className="min-w-0 wrap-anywhere">
                 <p>{device.name}</p>
-                <p className="text-sm text-gray-600">
+                <p className="text-sm text-text-muted">
                   最後に使った日時:{' '}
                   <time dateTime={device.lastUsedAt} className="whitespace-nowrap">
                     {new Date(device.lastUsedAt).toLocaleString('ja-JP', {
@@ -69,17 +69,19 @@ export function Devices() {
               {device.current ? (
                 <span className="shrink-0 text-sm font-bold">この端末</span>
               ) : (
-                <button
-                  type="button"
-                  aria-label={`${device.name} をログアウト`}
-                  disabled={isPending}
-                  onClick={() => {
-                    logout.mutate({ param: { id: device.id } })
-                  }}
-                  className="shrink-0 rounded border border-gray-300 px-3 py-1 text-sm disabled:opacity-50"
-                >
-                  ログアウト
-                </button>
+                <div className="shrink-0">
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    aria-label={`${device.name} をログアウト`}
+                    disabled={isPending}
+                    onClick={() => {
+                      logout.mutate({ param: { id: device.id } })
+                    }}
+                  >
+                    ログアウト
+                  </Button>
+                </div>
               )}
             </li>
           ))}
@@ -87,21 +89,21 @@ export function Devices() {
       )}
       {devices.data?.some((device) => !device.current) === true && (
         <>
-          <p className="text-sm text-gray-600">
+          <p className="text-sm text-text-muted">
             ログアウトさせた端末は、最長 5 分で使えなくなります。
           </p>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="small"
             disabled={isPending}
             onClick={() => {
               logoutOthers.mutate()
             }}
-            className="rounded border border-gray-300 px-4 py-2 text-sm disabled:opacity-50"
           >
             ほかの端末をすべてログアウト
-          </button>
+          </Button>
         </>
       )}
-    </section>
+    </Section>
   )
 }

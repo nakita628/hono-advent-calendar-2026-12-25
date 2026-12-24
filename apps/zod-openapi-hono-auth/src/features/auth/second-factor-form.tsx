@@ -4,7 +4,8 @@ import { DetailedError } from 'hono/client'
 import { useState } from 'react'
 import { css } from 'styled-system/css'
 
-import { Button, RouteLink } from '@/components/button'
+import { Alert } from '@/components/alert'
+import { Button, PageLink } from '@/components/button'
 import { TextField } from '@/components/text-field'
 import { getMeQueryOptions, usePostSessionSecondFactor } from '@/hooks'
 
@@ -36,10 +37,10 @@ export function SecondFactorForm() {
         event.preventDefault()
         verify.mutate({ json: { code }, cookie: {} })
       }}
-      className={css({ display: 'flex', flexDirection: 'column', gap: '4' })}
+      className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}
     >
-      <h1 className={css({ fontSize: '2xl', fontWeight: 'bold' })}>2 段階認証</h1>
-      <p className={css({ color: 'gray.600' })}>
+      <h1 className={css({ fontSize: 'xl', fontWeight: 'bold', lineHeight: 1.25 })}>2 段階認証</h1>
+      <p className={css({ color: 'textMuted' })}>
         認証アプリの 6 桁のコードか、リカバリーコードを入力してください。
       </p>
       <TextField
@@ -53,7 +54,7 @@ export function SecondFactorForm() {
         }}
       />
       {verify.isError && (
-        <p role="alert" className={css({ fontSize: 'sm', color: 'red.600' })}>
+        <Alert>
           {status === 401 &&
             'コードが違うか、ログインの期限が切れています。もう一度入力するか、ログインし直してください。'}
           {status === 429 &&
@@ -61,14 +62,12 @@ export function SecondFactorForm() {
           {status !== 401 &&
             status !== 429 &&
             'ログインできませんでした。コードを確認してください。'}
-        </p>
+        </Alert>
       )}
       <Button type="submit" disabled={verify.isPending}>
         確認
       </Button>
-      <RouteLink to="/" variant="link">
-        ログインに戻る
-      </RouteLink>
+      <PageLink to="/">ログインに戻る</PageLink>
     </form>
   )
 }

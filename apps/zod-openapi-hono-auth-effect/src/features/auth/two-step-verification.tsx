@@ -1,5 +1,7 @@
 import toast from 'react-hot-toast'
 
+import { Button } from '@/components/button'
+import { Section } from '@/components/section'
 import { TotpSetup } from '@/features/auth/totp-setup'
 import { TotpTurnOffForm } from '@/features/auth/totp-turn-off-form'
 import { usePostMeTotp } from '@/hooks'
@@ -37,21 +39,20 @@ export function TwoStepVerification(props: { readonly totpEnabled: boolean }) {
   }
 
   return (
-    <section className="flex flex-col gap-3 rounded border border-gray-300 p-4">
-      <h2 className="font-bold">2 段階認証</h2>
-      <p className="text-sm text-gray-600">
+    <Section title="2 段階認証">
+      <p className="text-sm text-text-muted">
         無効です。有効にすると、ログインのときに認証アプリのコードも求めます。
       </p>
-      <button
-        type="button"
+      <Button
+        variant="secondary"
+        size="small"
         disabled={setup.isPending}
         onClick={() => {
           setup.mutate()
         }}
-        className="rounded border border-gray-300 px-4 py-2 text-sm disabled:opacity-50"
       >
         設定する
-      </button>
-    </section>
+      </Button>
+    </Section>
   )
 }
