@@ -1,4 +1,4 @@
-import { and, eq, lte } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { sha256 } from 'hono/utils/crypto'
 import { ok, ResultAsync, safeTry } from 'neverthrow'
 import * as z from 'zod'
@@ -32,14 +32,14 @@ const CreateUserTmpInput = z
  * 仮登録のユーザーを登録する。これからリンクをメールで送るアドレス。リンクに入れるトークンを返す。
  *
  * `users` にはまだ何も書かない。1 つのアドレスが複数の行を持てる（メールごとに 1 行）。送った
- * リンクはどれも期限まで使えるので、もう一度頼んでも、先に届いたメールのリンクは使えるまま。その
- * アドレスの期限切れの行は、同じトランザクション（D1 の batch）で削除する。
+ * リンクはどれも期限まで使えるので、もう一度頼んでも、先に届いたメールのリンクは使えるまま。
+ * 期限の切れた行は、日次の処理（`deleteStaleRows`）が消す。
  *
  * ```mermaid
  * erDiagram
  *   user_tmp {
  *     string id PK "新しい cuid2"
- *     string email "email（このアドレスの期限切れの行は削除）"
+ *     string email "email"
  *     string tokenHash UK "新しいトークンの SHA-256"
  *     datetime expiresAt "expiresAt"
  *     datetime createdAt "now"
@@ -54,22 +54,14 @@ const CreateUserTmpInput = z
 export const createUserTmp = (input: z.infer<typeof CreateUserTmpInput>) =>
   safeTry(async function* () {
     const token = crypto.getRandomValues(new Uint8Array(32)).toHex()
-    const tokenHash = await sha256(token)
-    if (tokenHash === null) {
-      throw new Error('この環境では SHA-256 を使えません')
-    }
+    const tokenHash = z.string().parse(await sha256(token))
     yield* ResultAsync.fromPromise(
-      db.batch([
-        db
-          .delete(userTmp)
-          .where(and(eq(userTmp.email, input.email), lte(userTmp.expiresAt, input.now))),
-        db.insert(userTmp).values({
-          email: input.email,
-          tokenHash,
-          expiresAt: input.expiresAt,
-          createdAt: input.now,
-        }),
-      ]),
+      db.insert(userTmp).values({
+        email: input.email,
+        tokenHash,
+        expiresAt: input.expiresAt,
+        createdAt: input.now,
+      }),
       (cause) => databaseError({ cause }),
     )
     return ok({ token } as const)
@@ -109,10 +101,7 @@ const ReadUserTmpInput = z
  */
 export const readUserTmp = (input: z.infer<typeof ReadUserTmpInput>) =>
   safeTry(async function* () {
-    const tokenHash = await sha256(input.token)
-    if (tokenHash === null) {
-      throw new Error('この環境では SHA-256 を使えません')
-    }
+    const tokenHash = z.string().parse(await sha256(input.token))
     const rows = yield* ResultAsync.fromPromise(
       db
         .select({ email: userTmp.email, expiresAt: userTmp.expiresAt })

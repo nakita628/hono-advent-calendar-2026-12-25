@@ -31,132 +31,6 @@ import * as UserTotpService from '@/api/services'
 // 選択型で答える。usecase は答えの `type` を見て、コードと照らし合わせる秘密を、それを持つ場合から
 // 取り出す。2 段階目なら `open`、設定なら `pending`。
 
-const VerifySecondFactorInput = z
-  .object({
-    userId: z
-      .string()
-      .brand<'UserId'>()
-      .meta({ description: 'ユーザー ID', example: 'tz4a98xxat96iws9zmbrgj3a' }),
-    code: z.string().brand<'SecondFactorCode'>().meta({
-      description: '入力されたもの。認証アプリの 6 桁の数字か、リカバリーコード',
-      example: '492039',
-    }),
-    now: z.date().meta({ description: '現在時刻' }),
-  })
-  .readonly()
-  .meta({ description: '2 段階目のコードを確かめるための入力' })
-
-/**
- * 2 段階目のコードを確かめる。認証アプリの 6 桁の数字か、リカバリーコード。
- * `createSessionSecondFactor` と `deleteTotp` の共通部分。
- *
- * 間違ったコードは数える。`SECOND_FACTOR_LOCK_SECONDS` のうちに `SECOND_FACTOR_MAX_FAILURES` 回間
- * 違えると、いちばん古いものが数えられなくなるまで、何も確かめない。6 桁の数字は、試し続ければ
- * 当てられるため。どの試行も、コードを見る前に数える。こうすると、同時に届いた試行にも上限が効く。
- * 正しいコードは数え直しにする。認証アプリのコードが使えるのは 1 回だけ（時間ステップを保存する）。
- * リカバリーコードは使うと削除する。
- *
- * ```mermaid
- * sequenceDiagram
- *   participant U as verifySecondFactor
- *   participant S as UserTotpService（D1）
- *   participant D as TotpDomain
- *   participant T as TotpService
- *   U->>S: readSecondFactor
- *   S-->>U: encryptedSecret, lastCounter, failedAt（undefined なら無効）
- *   U->>D: makeSecondFactorState
- *   D-->>U: open（秘密を持つ。off なら TwoStepVerificationOff、locked なら SecondFactorLocked）
- *   U->>S: createTotpFailure
- *   S-->>U: 数えた（false なら SecondFactorLocked。同時に届いた試行が残りの枠を使い切った）
- *   U->>D: readSecondFactorCode
- *   alt リカバリーコード
- *     D-->>U: recovery
- *     U->>S: deleteRecoveryCode
- *     S-->>U: 行を削除したかどうか（false なら InvalidSecondFactorCode）
- *   else 6 桁の数字
- *     D-->>U: totp
- *     U->>T: verifyTotpCode
- *     T-->>U: 時間ステップ（違う、または使用済みなら undefined: InvalidSecondFactorCode）
- *     U->>S: createTotpUse
- *     S-->>U: 完了（同じコードが同時に使われたら UniqueConstraintError: InvalidSecondFactorCode）
- *   end
- *   U->>S: deleteTotpFailures
- * ```
- *
- * @param input.userId - ユーザー ID
- * @param input.code - 入力されたもの。認証アプリの 6 桁の数字か、リカバリーコード
- * @param input.now - 現在時刻
- * @returns なし（コードが通った）。2 段階認証が無効なら TwoStepVerificationOff、2 段階目が
- * ロックされていれば SecondFactorLocked、コードが違えば InvalidSecondFactorCode、
- * それ以外の失敗は DatabaseError
- */
-const verifySecondFactor = (input: z.infer<typeof VerifySecondFactorInput>) =>
-  safeTry(async function* () {
-    const factor = yield* UserTotpService.readSecondFactor({ userId: input.userId })
-    const state = TotpDomain.makeSecondFactorState({
-      factor,
-      now: input.now,
-      maxFailures: SECOND_FACTOR_MAX_FAILURES,
-      lockSeconds: SECOND_FACTOR_LOCK_SECONDS,
-    })
-    if (state.type === 'off') {
-      return err(twoStepVerificationOff())
-    }
-    if (state.type === 'locked') {
-      return err(secondFactorLocked({ retryAfter: state.retryAfter }))
-    }
-    // 試行は、コードを見る前に数える。正しいコードだったら、数えた分を取り消す。間違いだと
-    // 分かってから数えると、同時に届いたコードはいくつでも通ってしまう。どれも、ほかのどれかが書く
-    // 前の件数を読むため。
-    const counted = yield* UserTotpService.createTotpFailure({
-      userId: input.userId,
-      now: input.now,
-      since: new Date(input.now.getTime() - SECOND_FACTOR_LOCK_SECONDS * 1000),
-      maxFailures: SECOND_FACTOR_MAX_FAILURES,
-    })
-    if (!counted) {
-      // 状態を読んだ後で、同時に届いた試行が残りの枠を使い切った。そのロックは、遅くとも間違った
-      // コードを数える時間が過ぎれば終わる。
-      return err(secondFactorLocked({ retryAfter: SECOND_FACTOR_LOCK_SECONDS }))
-    }
-    const entered = TotpDomain.readSecondFactorCode({ code: input.code })
-    if (entered.type === 'recovery') {
-      const used = yield* UserTotpService.deleteRecoveryCode({
-        userId: input.userId,
-        code: entered.code,
-      })
-      if (!used) {
-        return err(invalidSecondFactorCode())
-      }
-      yield* UserTotpService.deleteTotpFailures({ userId: input.userId })
-      return ok()
-    }
-    const counter = await TotpService.verifyTotpCode({
-      userId: input.userId,
-      encryptedSecret: state.encryptedSecret,
-      code: entered.code,
-      now: input.now,
-      afterCounter: state.lastCounter,
-    })
-    if (counter === undefined) {
-      return err(invalidSecondFactorCode())
-    }
-    const stored = await UserTotpService.createTotpUse({
-      userId: input.userId,
-      counter,
-      now: input.now,
-    })
-    if (stored.isErr()) {
-      // 同じコードが同時に 2 回届き、もう一方のリクエストが使った。
-      if (stored.error.type === 'UniqueConstraintError') {
-        return err(invalidSecondFactorCode())
-      }
-      return err(stored.error)
-    }
-    yield* UserTotpService.deleteTotpFailures({ userId: input.userId })
-    return ok()
-  })
-
 const CreateSessionSecondFactorInput = z
   .object({
     secondFactorToken: z.string().brand<'SecondFactorToken'>().optional().meta({
@@ -168,6 +42,11 @@ const CreateSessionSecondFactorInput = z
       description: '入力されたもの。認証アプリの 6 桁の数字か、リカバリーコード',
       example: '492039',
     }),
+    userAgent: z.string().optional().meta({
+      description: 'ログインに使ったブラウザの User-Agent。送ってこなければ undefined',
+      example:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
+    }),
   })
   .readonly()
   .meta({ description: '2 段階目でログインを終えるための入力' })
@@ -178,39 +57,59 @@ const CreateSessionSecondFactorInput = z
  * 持っていることを示す。
  *
  * トークンは保存せず、10 分のあいだ有効なまま。それだけでは誰もログインできないし、コードが
- * 使えるのは 1 回だけ。
+ * 使えるのは 1 回だけ（認証アプリのコードは時間ステップを保存し、リカバリーコードは使うと
+ * 削除する）。
+ *
+ * 間違ったコードは数える。`SECOND_FACTOR_LOCK_SECONDS` のうちに `SECOND_FACTOR_MAX_FAILURES` 回間
+ * 違えると、いちばん古いものが数えられなくなるまで、何も確かめない。6 桁の数字は、試し続ければ
+ * 当てられるため。どの試行も、コードを見る前に数える。こうすると、同時に届いた試行にも上限が効く。
+ * 正しいコードは数え直しにする。
  *
  * ```mermaid
  * sequenceDiagram
  *   participant U as createSessionSecondFactor
  *   participant J as JwtService
  *   participant S as UserService（D1）
+ *   participant T as UserTotpService（D1）
+ *   participant F as TotpDomain
+ *   participant C as TotpService
  *   participant D as RefreshTokenDomain
  *   participant R as RefreshTokenService（D1）
  *   U->>J: verifySecondFactorToken
  *   J-->>U: userId（トークンが無い、または検証を通らなければ InvalidToken）
  *   U->>S: readUserById
  *   S-->>U: user（退会済みなら undefined: UserNotFound）
- *   Note over U: verifySecondFactor がロックとコードを確かめる
- *   alt その間に 2 段階認証が無効になった
- *     U-->>U: TwoStepVerificationOff
- *   else コードが違う
- *     U-->>U: InvalidSecondFactorCode
- *   else ロック中
- *     U-->>U: SecondFactorLocked
- *   else コードが通った
- *     U->>D: makeRefreshTokenFamilyExpiry
- *     D-->>U: familyExpiresAt, expiresAt
- *     U->>R: createRefreshTokenFamily
- *     R-->>U: familyId, tokenId
- *     U->>J: signAccessToken
- *     U->>J: signRefreshToken
- *     J-->>U: accessToken, refreshToken
+ *   U->>T: readSecondFactor
+ *   T-->>U: encryptedSecret, lastCounter, failedAt（undefined なら無効）
+ *   U->>F: makeSecondFactorState
+ *   F-->>U: open（秘密を持つ。off なら TwoStepVerificationOff、locked なら SecondFactorLocked）
+ *   U->>T: createTotpFailure
+ *   T-->>U: 数えた（false なら SecondFactorLocked。同時に届いた試行が残りの枠を使い切った）
+ *   U->>F: readSecondFactorCode
+ *   alt リカバリーコード
+ *     F-->>U: recovery
+ *     U->>T: deleteRecoveryCode
+ *     T-->>U: 行を削除したかどうか（false なら InvalidSecondFactorCode）
+ *   else 6 桁の数字
+ *     F-->>U: totp
+ *     U->>C: verifyTotpCode
+ *     C-->>U: 時間ステップ（違う、または使用済みなら undefined: InvalidSecondFactorCode）
+ *     U->>T: createTotpUse
+ *     T-->>U: 完了（同じコードが同時に使われたら UniqueConstraintError: InvalidSecondFactorCode）
  *   end
+ *   U->>T: deleteTotpFailures
+ *   U->>D: makeRefreshTokenFamilyExpiry
+ *   D-->>U: familyExpiresAt, expiresAt
+ *   U->>R: createRefreshTokenFamily
+ *   R-->>U: familyId, tokenId
+ *   U->>J: signAccessToken
+ *   U->>J: signRefreshToken
+ *   J-->>U: accessToken, refreshToken
  * ```
  *
  * @param input.secondFactorToken - 2 段階目のトークンの Cookie の値。無ければ undefined
  * @param input.code - 入力されたもの。認証アプリの 6 桁の数字か、リカバリーコード
+ * @param input.userAgent - ログインに使ったブラウザの User-Agent。送ってこなければ undefined
  * @returns `user`（`id` / `name` / `email` / `totpEnabled`）、`accessToken`、`refreshToken`。
  * 失敗すると InvalidToken（1 段階目が無い・期限切れ）、UserNotFound（ユーザーが
  * 退会済み）、TwoStepVerificationOff、InvalidSecondFactorCode（コードが違う）、
@@ -227,7 +126,64 @@ export const createSessionSecondFactor = (input: z.infer<typeof CreateSessionSec
       return err(userNotFound())
     }
     const now = new Date()
-    yield* verifySecondFactor({ userId: claims.userId, code: input.code, now })
+    const factor = yield* UserTotpService.readSecondFactor({ userId: claims.userId })
+    const state = TotpDomain.makeSecondFactorState({
+      factor,
+      now,
+      maxFailures: SECOND_FACTOR_MAX_FAILURES,
+      lockSeconds: SECOND_FACTOR_LOCK_SECONDS,
+    })
+    if (state.type === 'off') {
+      return err(twoStepVerificationOff())
+    }
+    if (state.type === 'locked') {
+      return err(secondFactorLocked({ retryAfter: state.retryAfter }))
+    }
+    // 試行は、コードを見る前に数える。正しいコードだったら、数えた分を取り消す。間違いだと
+    // 分かってから数えると、同時に届いたコードはいくつでも通ってしまう。どれも、ほかのどれかが書く
+    // 前の件数を読むため。
+    const counted = yield* UserTotpService.createTotpFailure({
+      userId: claims.userId,
+      now,
+      since: new Date(now.getTime() - SECOND_FACTOR_LOCK_SECONDS * 1000),
+      maxFailures: SECOND_FACTOR_MAX_FAILURES,
+    })
+    if (!counted) {
+      // 状態を読んだ後で、同時に届いた試行が残りの枠を使い切った。そのロックは、遅くとも間違った
+      // コードを数える時間が過ぎれば終わる。
+      return err(secondFactorLocked({ retryAfter: SECOND_FACTOR_LOCK_SECONDS }))
+    }
+    const entered = TotpDomain.readSecondFactorCode({ code: input.code })
+    if (entered.type === 'recovery') {
+      const used = yield* UserTotpService.deleteRecoveryCode({
+        userId: claims.userId,
+        code: entered.code,
+      })
+      if (!used) {
+        return err(invalidSecondFactorCode())
+      }
+    }
+    if (entered.type === 'totp') {
+      const counter = await TotpService.verifyTotpCode({
+        userId: claims.userId,
+        encryptedSecret: state.encryptedSecret,
+        code: entered.code,
+        now,
+        afterCounter: state.lastCounter,
+      })
+      if (counter === undefined) {
+        return err(invalidSecondFactorCode())
+      }
+      const stored = await UserTotpService.createTotpUse({ userId: claims.userId, counter, now })
+      if (stored.isErr()) {
+        // 同じコードが同時に 2 回届き、もう一方のリクエストが使った。
+        if (stored.error.type === 'UniqueConstraintError') {
+          return err(invalidSecondFactorCode())
+        }
+        return err(stored.error)
+      }
+    }
+    yield* UserTotpService.deleteTotpFailures({ userId: claims.userId })
     const expiry = RefreshTokenDomain.makeRefreshTokenFamilyExpiry({
       now,
       maxAge: REFRESH_TOKEN_MAX_AGE,
@@ -235,11 +191,15 @@ export const createSessionSecondFactor = (input: z.infer<typeof CreateSessionSec
     })
     const family = yield* RefreshTokenService.createRefreshTokenFamily({
       userId: user.id,
+      userAgent: input.userAgent,
       now,
       familyExpiresAt: expiry.familyExpiresAt,
       expiresAt: expiry.expiresAt,
     })
-    const accessToken = await JwtService.signAccessToken({ userId: user.id })
+    const accessToken = await JwtService.signAccessToken({
+      userId: user.id,
+      deviceId: family.familyId,
+    })
     const refreshToken = await JwtService.signRefreshToken({
       userId: user.id,
       familyId: family.familyId,
@@ -403,23 +363,35 @@ const DeleteTotpInput = z
 
 /**
  * 2 段階認証を無効にする。ログインしているだけでは足りず、認証アプリのコードかリカバリーコードを
- * 求める。ほかの人の手に渡ったログインでは、2 段階目を外せない。
+ * 求める。ほかの人の手に渡ったログインでは、2 段階目を外せない。間違ったコードは、ログインの
+ * 2 段階目（`createSessionSecondFactor`）と合わせて数え、同じようにロックする。
  *
  * ```mermaid
  * sequenceDiagram
  *   participant U as deleteTotp
- *   participant R as UserTotpService（D1）
- *   Note over U: verifySecondFactor がロックとコードを確かめる
- *   alt 2 段階認証が無効
- *     U-->>U: TwoStepVerificationOff
- *   else コードが違う
- *     U-->>U: InvalidSecondFactorCode
- *   else ロック中
- *     U-->>U: SecondFactorLocked
- *   else コードが通った
- *     U->>R: deleteTotp
- *     R-->>U: 完了（秘密・リカバリーコード・数えた回数を削除）
+ *   participant T as UserTotpService（D1）
+ *   participant F as TotpDomain
+ *   participant C as TotpService
+ *   U->>T: readSecondFactor
+ *   T-->>U: encryptedSecret, lastCounter, failedAt（undefined なら無効）
+ *   U->>F: makeSecondFactorState
+ *   F-->>U: open（秘密を持つ。off なら TwoStepVerificationOff、locked なら SecondFactorLocked）
+ *   U->>T: createTotpFailure
+ *   T-->>U: 数えた（false なら SecondFactorLocked。同時に届いた試行が残りの枠を使い切った）
+ *   U->>F: readSecondFactorCode
+ *   alt リカバリーコード
+ *     F-->>U: recovery
+ *     U->>T: deleteRecoveryCode
+ *     T-->>U: 行を削除したかどうか（false なら InvalidSecondFactorCode）
+ *   else 6 桁の数字
+ *     F-->>U: totp
+ *     U->>C: verifyTotpCode
+ *     C-->>U: 時間ステップ（違う、または使用済みなら undefined: InvalidSecondFactorCode）
+ *     U->>T: createTotpUse
+ *     T-->>U: 完了（同じコードが同時に使われたら UniqueConstraintError: InvalidSecondFactorCode）
  *   end
+ *   U->>T: deleteTotp
+ *   T-->>U: 完了（秘密・リカバリーコード・数えた回数を削除）
  * ```
  *
  * @param input.userId - ログイン中のユーザーの ID
@@ -429,7 +401,63 @@ const DeleteTotpInput = z
  */
 export const deleteTotp = (input: z.infer<typeof DeleteTotpInput>) =>
   safeTry(async function* () {
-    yield* verifySecondFactor({ userId: input.userId, code: input.code, now: new Date() })
+    const now = new Date()
+    const factor = yield* UserTotpService.readSecondFactor({ userId: input.userId })
+    const state = TotpDomain.makeSecondFactorState({
+      factor,
+      now,
+      maxFailures: SECOND_FACTOR_MAX_FAILURES,
+      lockSeconds: SECOND_FACTOR_LOCK_SECONDS,
+    })
+    if (state.type === 'off') {
+      return err(twoStepVerificationOff())
+    }
+    if (state.type === 'locked') {
+      return err(secondFactorLocked({ retryAfter: state.retryAfter }))
+    }
+    // 試行を数えるのは、ログインの 2 段階目（createSessionSecondFactor）と同じ理由で、コードを
+    // 見る前。
+    const counted = yield* UserTotpService.createTotpFailure({
+      userId: input.userId,
+      now,
+      since: new Date(now.getTime() - SECOND_FACTOR_LOCK_SECONDS * 1000),
+      maxFailures: SECOND_FACTOR_MAX_FAILURES,
+    })
+    if (!counted) {
+      // 状態を読んだ後で、同時に届いた試行が残りの枠を使い切った。そのロックは、遅くとも間違った
+      // コードを数える時間が過ぎれば終わる。
+      return err(secondFactorLocked({ retryAfter: SECOND_FACTOR_LOCK_SECONDS }))
+    }
+    const entered = TotpDomain.readSecondFactorCode({ code: input.code })
+    if (entered.type === 'recovery') {
+      const used = yield* UserTotpService.deleteRecoveryCode({
+        userId: input.userId,
+        code: entered.code,
+      })
+      if (!used) {
+        return err(invalidSecondFactorCode())
+      }
+    }
+    if (entered.type === 'totp') {
+      const counter = await TotpService.verifyTotpCode({
+        userId: input.userId,
+        encryptedSecret: state.encryptedSecret,
+        code: entered.code,
+        now,
+        afterCounter: state.lastCounter,
+      })
+      if (counter === undefined) {
+        return err(invalidSecondFactorCode())
+      }
+      const stored = await UserTotpService.createTotpUse({ userId: input.userId, counter, now })
+      if (stored.isErr()) {
+        // 同じコードが同時に 2 回届き、もう一方のリクエストが使った。
+        if (stored.error.type === 'UniqueConstraintError') {
+          return err(invalidSecondFactorCode())
+        }
+        return err(stored.error)
+      }
+    }
     yield* UserTotpService.deleteTotp({ userId: input.userId })
     return ok()
   })

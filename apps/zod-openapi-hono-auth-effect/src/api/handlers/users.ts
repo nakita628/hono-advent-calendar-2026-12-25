@@ -45,7 +45,12 @@ export const postUsersRouteHandler: RouteHandler<typeof postUsersRoute, Env> = (
   const data = c.req.valid('json')
   return Effect.runPromise(
     Effect.matchEffect(
-      UserUseCase.createUser({ token: data.token, name: data.name, password: data.password }),
+      UserUseCase.createUser({
+        token: data.token,
+        name: data.name,
+        password: data.password,
+        userAgent: c.var.userAgent,
+      }),
       {
         onSuccess: (session) => {
           setCookie(c, ACCESS_TOKEN_COOKIE, session.accessToken, {

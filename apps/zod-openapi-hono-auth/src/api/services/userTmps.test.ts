@@ -1,17 +1,17 @@
+import { sha256 } from 'hono/utils/crypto'
 import { describe, expect, test, vi } from 'vite-plus/test'
 
 import { DatabaseError } from '@/api/errors'
 import { db } from '@/api/infra'
 import { users, userTmp } from '@/db'
 
-import { hashSha256 } from './hashes'
 import { createUserTmp, readUserTmp } from './userTmps'
 
 const NOW = new Date('2026-12-01T00:00:00.000Z')
 const IN_24_HOURS = new Date('2026-12-02T00:00:00.000Z')
 
 /** 指定した種類のクエリをすべて失敗させる。データベースに繋がらない状態を再現する。 */
-function breakDatabase(method: 'select' | 'batch') {
+function breakDatabase(method: 'select' | 'insert') {
   vi.spyOn(db, method).mockImplementation(() => {
     throw new Error('D1 is down')
   })
@@ -29,7 +29,7 @@ describe('createUserTmp', () => {
       {
         id: expect.any(String),
         email: 'taro@example.com',
-        tokenHash: await hashSha256({ value: tmp.token }),
+        tokenHash: await sha256(tmp.token),
         expiresAt: IN_24_HOURS,
         createdAt: NOW,
       },
@@ -61,21 +61,17 @@ describe('createUserTmp', () => {
     })
   })
 
-  test('そのアドレスの期限切れの行を削除し、ほかのアドレスの行は残す', async () => {
-    const yesterday = new Date('2026-11-30T00:00:00.000Z')
-    await createUserTmp({ email: 'taro@example.com', now: yesterday, expiresAt: NOW })
-    await createUserTmp({ email: 'hanako@example.com', now: yesterday, expiresAt: NOW })
-    await createUserTmp({ email: 'taro@example.com', now: NOW, expiresAt: IN_24_HOURS })
+  test('Web Crypto API が無い環境では、ハッシュ無しで保存せずに失敗する', async () => {
+    vi.stubGlobal('crypto', { getRandomValues: (bytes: Uint8Array) => bytes })
     await expect(
-      db.select({ email: userTmp.email, expiresAt: userTmp.expiresAt }).from(userTmp),
-    ).resolves.toStrictEqual([
-      { email: 'hanako@example.com', expiresAt: NOW },
-      { email: 'taro@example.com', expiresAt: IN_24_HOURS },
-    ])
+      createUserTmp({ email: 'taro@example.com', now: NOW, expiresAt: IN_24_HOURS }),
+    ).rejects.toThrow('expected string, received null')
+    vi.unstubAllGlobals()
+    await expect(db.select().from(userTmp)).resolves.toStrictEqual([])
   })
 
   test('失敗は、原因を持った DatabaseError になる', async () => {
-    breakDatabase('batch')
+    breakDatabase('insert')
     const error = await createUserTmp({
       email: 'taro@example.com',
       now: NOW,
@@ -93,9 +89,10 @@ describe('readUserTmp', () => {
   })
 
   test('トークンのハッシュを渡しても見つからない（テーブルを見られても登録を終えられない）', async () => {
-    const tmp = await createUserTmp({ email: 'taro@example.com', now: NOW, expiresAt: IN_24_HOURS })
-    const tokenHash = await hashSha256({ value: tmp.token })
-    await expect(readUserTmp({ token: tokenHash, now: NOW })).resolves.toBeUndefined()
+    await createUserTmp({ email: 'taro@example.com', now: NOW, expiresAt: IN_24_HOURS })
+    const rows = await db.select({ token: userTmp.tokenHash, now: userTmp.createdAt }).from(userTmp)
+    expect(rows).toHaveLength(1)
+    await expect(Promise.all(rows.map(readUserTmp))).resolves.toStrictEqual([undefined])
   })
 
   test('リンクは期限の直前まで使え、期限ちょうどからは見つからない', async () => {
@@ -112,6 +109,13 @@ describe('readUserTmp', () => {
     await expect(readUserTmp({ token: tmp.token, now: NOW })).resolves.toStrictEqual({
       email: 'taro@example.com',
     })
+  })
+
+  test('Web Crypto API が無い環境では、ハッシュ無しで探さずに失敗する', async () => {
+    vi.stubGlobal('crypto', {})
+    await expect(readUserTmp({ token: 'f'.repeat(64), now: NOW })).rejects.toThrow(
+      'expected string, received null',
+    )
   })
 
   test('失敗は DatabaseError になる', async () => {

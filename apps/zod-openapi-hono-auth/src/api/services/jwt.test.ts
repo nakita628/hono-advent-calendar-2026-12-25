@@ -23,6 +23,7 @@ const accessClaims = {
   iss: 'zod-openapi-hono-auth',
   aud: 'zod-openapi-hono-auth-api',
   sub: createId(),
+  sid: createId(),
   iat: ISSUED_AT,
   exp: ISSUED_AT + 300,
 }
@@ -62,7 +63,7 @@ async function readFailure(verification: Promise<unknown>) {
 
 describe('signAccessToken', () => {
   test('EdDSA で署名し、鍵（kid）を示し、アクセストークンの印（typ）を付ける', async () => {
-    const token = await signAccessToken({ userId: accessClaims.sub })
+    const token = await signAccessToken({ userId: accessClaims.sub, deviceId: accessClaims.sid })
     expect(readJwtHeader(token)).toStrictEqual({
       alg: 'EdDSA',
       typ: 'at+jwt',
@@ -70,24 +71,30 @@ describe('signAccessToken', () => {
     })
   })
 
-  test('クレームは iss・aud・sub・iat・exp（5 分後）だけ', async () => {
+  test('クレームは iss・aud・sub・sid・iat・exp（5 分後）だけ', async () => {
     freezeTime()
-    const token = await signAccessToken({ userId: accessClaims.sub })
+    const token = await signAccessToken({ userId: accessClaims.sub, deviceId: accessClaims.sid })
     expect(readJwtPayload(token)).toStrictEqual(accessClaims)
   })
 })
 
 describe('verifyAccessToken', () => {
-  test('この API が署名したトークンからユーザー ID が得られる', async () => {
-    const token = await signAccessToken({ userId: accessClaims.sub })
-    await expect(verifyAccessToken({ token })).resolves.toStrictEqual({ userId: accessClaims.sub })
+  test('この API が署名したトークンから、ユーザーと端末の ID が得られる', async () => {
+    const token = await signAccessToken({ userId: accessClaims.sub, deviceId: accessClaims.sid })
+    await expect(verifyAccessToken({ token })).resolves.toStrictEqual({
+      userId: accessClaims.sub,
+      deviceId: accessClaims.sid,
+    })
   })
 
   test('トークンは期限の 1 秒前まで通る', async () => {
     freezeTime()
-    const token = await signAccessToken({ userId: accessClaims.sub })
+    const token = await signAccessToken({ userId: accessClaims.sub, deviceId: accessClaims.sid })
     vi.setSystemTime(NOW.getTime() + 299_000)
-    await expect(verifyAccessToken({ token })).resolves.toStrictEqual({ userId: accessClaims.sub })
+    await expect(verifyAccessToken({ token })).resolves.toStrictEqual({
+      userId: accessClaims.sub,
+      deviceId: accessClaims.sid,
+    })
     vi.setSystemTime(NOW.getTime() + 301_000)
     expect(await readFailure(verifyAccessToken({ token }))).toBe('expired')
   })
@@ -98,7 +105,7 @@ describe('verifyAccessToken', () => {
 
   test('ペイロードを書き換えたトークンは invalid', async () => {
     freezeTime()
-    const token = await signAccessToken({ userId: accessClaims.sub })
+    const token = await signAccessToken({ userId: accessClaims.sub, deviceId: accessClaims.sid })
     const [header, , signature] = token.split('.')
     const payload = new TextEncoder()
       .encode(JSON.stringify({ ...accessClaims, sub: createId() }))
@@ -110,7 +117,7 @@ describe('verifyAccessToken', () => {
 
   test('偽造したトークンは、exp を過ぎていても expired ではなく invalid（署名を先に確かめる）', async () => {
     freezeTime()
-    const token = await signAccessToken({ userId: accessClaims.sub })
+    const token = await signAccessToken({ userId: accessClaims.sub, deviceId: accessClaims.sid })
     vi.setSystemTime(NOW.getTime() + 301_000)
     expect(await readFailure(verifyAccessToken({ token: `${token.slice(0, -4)}AAAA` }))).toBe(
       'invalid',
@@ -157,6 +164,13 @@ describe('verifyAccessToken', () => {
   test('正しく署名されていても、exp の無いトークンは invalid（期限が切れなくなるため）', async () => {
     freezeTime()
     const { exp: _exp, ...claims } = accessClaims
+    const token = await signTestJwt({ typ: 'at+jwt', claims })
+    expect(await readFailure(verifyAccessToken({ token }))).toBe('invalid')
+  })
+
+  test('正しく署名されていても、sid の無いトークンは invalid（どの端末か分からない）', async () => {
+    freezeTime()
+    const { sid: _sid, ...claims } = accessClaims
     const token = await signTestJwt({ typ: 'at+jwt', claims })
     expect(await readFailure(verifyAccessToken({ token }))).toBe('invalid')
   })
@@ -222,7 +236,7 @@ describe('verifyRefreshToken', () => {
   })
 
   test('アクセストークンはリフレッシュトークンとして通らない', async () => {
-    const token = await signAccessToken({ userId: accessClaims.sub })
+    const token = await signAccessToken({ userId: accessClaims.sub, deviceId: accessClaims.sid })
     expect(await readFailure(verifyRefreshToken({ token }))).toBe('invalid')
   })
 
@@ -271,7 +285,7 @@ describe('verifySecondFactorToken', () => {
   })
 
   test('アクセストークンは 2 段階目のトークンとして通らない', async () => {
-    const token = await signAccessToken({ userId: accessClaims.sub })
+    const token = await signAccessToken({ userId: accessClaims.sub, deviceId: accessClaims.sid })
     expect(await readFailure(verifySecondFactorToken({ token }))).toBe('invalid')
   })
 

@@ -4,6 +4,7 @@ import * as z from 'zod'
 import { EMAIL_VERIFICATION_MAX_AGE } from '@/api/constants'
 import * as MailDomain from '@/api/domain'
 import * as MailService from '@/api/services'
+import * as RateLimitService from '@/api/services'
 import * as UserService from '@/api/services'
 import * as UserTmpService from '@/api/services'
 
@@ -27,15 +28,21 @@ const CreateEmailVerificationInput = z
  *
  * それまで、アドレスは仮登録のユーザー（`user_tmp`）で、`users` には何も書かない。すでに
  * アカウントがあるアドレスには、そのことを知らせるメール（リンク無し）を送る。頼んだ人にはどちらの
- * 場合も同じ応答が返り、どちらだったかを知るのはアドレスの持ち主だけ。
+ * 場合も同じ応答が返り、どちらだったかを知るのはアドレスの持ち主だけ。同じ宛先へ続けて頼まれた
+ * ときは、1 分間の回数を超えた分を送らない。
  *
  * ```mermaid
  * sequenceDiagram
  *   participant U as createEmailVerification
+ *   participant X as RateLimitService
  *   participant S as UserService（D1）
  *   participant T as UserTmpService（D1）
  *   participant D as MailDomain
  *   participant M as MailService（Resend）
+ *   U->>X: countMail
+ *   opt 同じ宛先へ送りすぎ
+ *     X-->>U: false（何も送らない）
+ *   end
  *   U->>S: readUserByEmail
  *   alt アドレスにアカウントがある
  *     S-->>U: user
@@ -59,6 +66,11 @@ const CreateEmailVerificationInput = z
 export const createEmailVerification = Effect.fn('createEmailVerification')(function* (
   input: z.infer<typeof CreateEmailVerificationInput>,
 ) {
+  const allowed = yield* RateLimitService.countMail({ email: input.email })
+  if (!allowed) {
+    yield* Effect.logWarning('メールを送りませんでした（同じ宛先への回数制限）')
+    return undefined
+  }
   const registered = yield* UserService.readUserByEmail({ email: input.email })
   if (registered !== undefined) {
     const notice = MailDomain.makeRegisteredNoticeMail({ origin: input.origin })

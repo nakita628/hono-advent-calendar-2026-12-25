@@ -7,9 +7,10 @@ import {
   REFRESH_TOKEN_REUSE_GRACE,
 } from '@/api/constants'
 import * as RefreshTokenDomain from '@/api/domain'
-import { InvalidTokenError, UnauthorizedError } from '@/api/errors'
+import { InvalidTokenError, TooManyRequestsError, UnauthorizedError } from '@/api/errors'
 import * as JwtService from '@/api/services'
 import * as PasswordService from '@/api/services'
+import * as RateLimitService from '@/api/services'
 import * as RefreshTokenService from '@/api/services'
 import * as UserService from '@/api/services'
 
@@ -23,6 +24,11 @@ const CreateSessionInput = z
       description: 'ログインで入力された平文のパスワード',
       example: 'correct horse battery staple',
     }),
+    userAgent: z.string().optional().meta({
+      description: 'ログインに使ったブラウザの User-Agent。送ってこなければ undefined',
+      example:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
+    }),
   })
   .readonly()
   .meta({ description: 'メールアドレスとパスワードでログインするための入力' })
@@ -35,14 +41,24 @@ const CreateSessionInput = z
  * どちらの場合も呼び、ハッシュが無いときも本物の照合と同じ時間を使う。メッセージからも
  * 応答時間からも、アドレスが登録されているかどうかは分からない。
  *
+ * パスワードを確かめる前に、試行をアドレスごとに数える。総当たりを止めるためで、多すぎる試行は、
+ * 正しいパスワードでも受け付けない。GitHub や Google でのログインと、パスワードの再設定は止まらない
+ * ので、誰かに試行を繰り返されても、持ち主が締め出されたままにはならない。
+ *
  * ```mermaid
  * sequenceDiagram
  *   participant U as createSession
+ *   participant X as RateLimitService
  *   participant S as UserService（D1）
  *   participant P as PasswordService
  *   participant D as RefreshTokenDomain
  *   participant R as RefreshTokenService（D1）
  *   participant J as JwtService
+ *   U->>X: countLoginAttempt
+ *   opt 試行が多すぎる
+ *     X-->>U: false
+ *     U-->>U: TooManyRequestsError
+ *   end
  *   U->>S: readLoginByEmail
  *   S-->>U: user と hashedPassword（未登録のアドレス、退会したユーザー、パスワードのログインが無ければ undefined）
  *   U->>P: verifyPassword
@@ -67,13 +83,19 @@ const CreateSessionInput = z
  *
  * @param input.email - メールアドレス（前後の空白を除き、小文字にしたもの）
  * @param input.password - ログインで入力された平文のパスワード
+ * @param input.userAgent - ログインに使ったブラウザの User-Agent。送ってこなければ undefined
  * @returns `{ type: 'session', user, accessToken, refreshToken }`、または 2 段階目が残っているなら
  * `{ type: 'second-factor', secondFactor, secondFactorToken }`。アドレスまたはパスワードが
- * 違えば UnauthorizedError、それ以外の失敗は DatabaseError
+ * 違えば UnauthorizedError、試行が多すぎれば TooManyRequestsError、それ以外の失敗は DatabaseError
  */
 export const createSession = Effect.fn('createSession')(function* (
   input: z.infer<typeof CreateSessionInput>,
 ) {
+  const allowed = yield* RateLimitService.countLoginAttempt({ email: input.email })
+  if (!allowed) {
+    // 数えるのは 1 分ごと（cloudflare.config.ts の LOGIN_RATE_LIMITER）。
+    return yield* new TooManyRequestsError({ retryAfter: 60 })
+  }
   const login = yield* UserService.readLoginByEmail({ email: input.email })
   const matches = yield* PasswordService.verifyPassword({
     password: input.password,
@@ -94,11 +116,15 @@ export const createSession = Effect.fn('createSession')(function* (
   })
   const family = yield* RefreshTokenService.createRefreshTokenFamily({
     userId: login.id,
+    userAgent: input.userAgent,
     now,
     familyExpiresAt: expiry.familyExpiresAt,
     expiresAt: expiry.expiresAt,
   })
-  const accessToken = yield* JwtService.signAccessToken({ userId: login.id })
+  const accessToken = yield* JwtService.signAccessToken({
+    userId: login.id,
+    deviceId: family.familyId,
+  })
   const refreshToken = yield* JwtService.signRefreshToken({
     userId: login.id,
     familyId: family.familyId,
@@ -167,8 +193,9 @@ const RefreshSessionInput = z
  * ```
  *
  * @param input.refreshToken - リフレッシュトークンの Cookie の値
- * @returns `userId`（`UserId` のブランド付き）、`accessToken`、`refreshToken`。トークンでログインを
- * 続けられなければ InvalidTokenError、それ以外の失敗は DatabaseError
+ * @returns `userId`（`UserId` のブランド付き）、`deviceId`（この端末の ID。`DeviceId` のブランド付き）、
+ * `accessToken`、`refreshToken`。トークンでログインを続けられなければ InvalidTokenError、それ以外の
+ * 失敗は DatabaseError
  */
 export const refreshSession = Effect.fn('refreshSession')(function* (
   input: z.infer<typeof RefreshSessionInput>,
@@ -187,7 +214,10 @@ export const refreshSession = Effect.fn('refreshSession')(function* (
       userId: claims.userId,
       familyId: claims.familyId,
     })
-    yield* RefreshTokenService.deleteRefreshTokenFamily({ familyId: claims.familyId })
+    yield* RefreshTokenService.deleteRefreshTokenFamily({
+      userId: claims.userId,
+      familyId: claims.familyId,
+    })
     return yield* new InvalidTokenError({ reason: 'invalid' })
   }
   if (decision.type === 'revoked') {
@@ -199,7 +229,10 @@ export const refreshSession = Effect.fn('refreshSession')(function* (
   if (decision.type === 'grace') {
     // 同時に送られたリクエストは同じトークンを持っている。どれにも後継のトークンを返し、もう一度
     // ローテーションはしない。
-    const accessToken = yield* JwtService.signAccessToken({ userId: claims.userId })
+    const accessToken = yield* JwtService.signAccessToken({
+      userId: claims.userId,
+      deviceId: claims.familyId,
+    })
     const refreshToken = yield* JwtService.signRefreshToken({
       userId: claims.userId,
       familyId: claims.familyId,
@@ -207,7 +240,7 @@ export const refreshSession = Effect.fn('refreshSession')(function* (
       issuedAt: decision.next.createdAt,
       expiresAt: decision.next.expiresAt,
     })
-    return { userId: claims.userId, accessToken, refreshToken } as const
+    return { userId: claims.userId, deviceId: claims.familyId, accessToken, refreshToken } as const
   }
   const rotated = yield* Effect.result(
     RefreshTokenService.createRotatedRefreshToken({
@@ -228,7 +261,10 @@ export const refreshSession = Effect.fn('refreshSession')(function* (
   if (next === undefined) {
     return yield* new InvalidTokenError({ reason: 'invalid' })
   }
-  const accessToken = yield* JwtService.signAccessToken({ userId: claims.userId })
+  const accessToken = yield* JwtService.signAccessToken({
+    userId: claims.userId,
+    deviceId: claims.familyId,
+  })
   const refreshToken = yield* JwtService.signRefreshToken({
     userId: claims.userId,
     familyId: claims.familyId,
@@ -236,7 +272,7 @@ export const refreshSession = Effect.fn('refreshSession')(function* (
     issuedAt: next.createdAt,
     expiresAt: next.expiresAt,
   })
-  return { userId: claims.userId, accessToken, refreshToken } as const
+  return { userId: claims.userId, deviceId: claims.familyId, accessToken, refreshToken } as const
 })
 
 const DeleteSessionInput = z
@@ -266,7 +302,7 @@ const DeleteSessionInput = z
  *   alt リフレッシュトークンがある
  *     U->>J: verifyRefreshToken
  *     alt 検証を通る
- *       J-->>U: familyId
+ *       J-->>U: userId, familyId
  *       U->>R: deleteRefreshTokenFamily
  *     else 通らない
  *       J-->>U: InvalidTokenError（終わらせるものが無い）
@@ -285,7 +321,10 @@ export const deleteSession = Effect.fn('deleteSession')(function* (
       JwtService.verifyRefreshToken({ token: input.refreshToken }),
     )
     if (Result.isSuccess(claims)) {
-      yield* RefreshTokenService.deleteRefreshTokenFamily({ familyId: claims.success.familyId })
+      yield* RefreshTokenService.deleteRefreshTokenFamily({
+        userId: claims.success.userId,
+        familyId: claims.success.familyId,
+      })
     }
   }
 })

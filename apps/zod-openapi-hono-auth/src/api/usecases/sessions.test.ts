@@ -6,6 +6,7 @@ import {
   DatabaseError,
   ForeignKeyConstraintError,
   InvalidTokenError,
+  TooManyRequestsError,
   UnauthorizedError,
 } from '@/api/errors'
 import { db } from '@/api/infra'
@@ -50,20 +51,47 @@ async function readFamilyIds() {
 describe('createSession', () => {
   test('正しいメールアドレスとパスワードでログインできる（トークンはそのユーザーのもの）', async () => {
     const signup = await signUp(taro)
-    const session = await createSession({ email: taro.email, password: taro.password })
+    const session = await createSession({
+      email: taro.email,
+      password: taro.password,
+      userAgent: undefined,
+    })
     assert(session.type === 'session')
     expect(session.user).toStrictEqual(signup.user)
     await expect(
       JwtService.verifyAccessToken({ token: session.accessToken }),
-    ).resolves.toStrictEqual({ userId: signup.user.id })
+    ).resolves.toMatchObject({ userId: signup.user.id })
     await expect(
       JwtService.verifyRefreshToken({ token: session.refreshToken }),
     ).resolves.toMatchObject({ userId: signup.user.id })
   })
 
+  test('どちらのトークンも、同じログイン（端末）を示す。User-Agent はそのログインに残る', async () => {
+    await signUp(taro)
+    const session = await createSession({
+      email: taro.email,
+      password: taro.password,
+      userAgent: 'Mozilla/5.0',
+    })
+    assert(session.type === 'session')
+    const { deviceId } = await JwtService.verifyAccessToken({ token: session.accessToken })
+    const { familyId } = await JwtService.verifyRefreshToken({ token: session.refreshToken })
+    expect(deviceId).toBe(familyId)
+    await expect(
+      db
+        .select({ userAgent: userRefreshTokenFamily.userAgent })
+        .from(userRefreshTokenFamily)
+        .where(eq(userRefreshTokenFamily.id, deviceId)),
+    ).resolves.toStrictEqual([{ userAgent: 'Mozilla/5.0' }])
+  })
+
   test('ログインごとに別の系列になる（もう一度ログインしても最初のログインは終わらない）', async () => {
     const signup = await signUp(taro)
-    const session = await createSession({ email: taro.email, password: taro.password })
+    const session = await createSession({
+      email: taro.email,
+      password: taro.password,
+      userAgent: undefined,
+    })
     assert(session.type === 'session')
     await expect(readFamilyIds()).resolves.toHaveLength(2)
     await expect(refreshSession({ refreshToken: signup.refreshToken })).resolves.toBeDefined()
@@ -73,30 +101,64 @@ describe('createSession', () => {
   test('パスワードが違うと UnauthorizedError になる', async () => {
     await signUp(taro)
     await expect(
-      createSession({ email: taro.email, password: 'wrong-horse' }),
+      createSession({ email: taro.email, password: 'wrong-horse', userAgent: undefined }),
     ).rejects.toStrictEqual(new UnauthorizedError('メールアドレスまたはパスワードが違います。'))
   })
 
   test('知らないメールアドレスも同じ UnauthorizedError になり、その場合もパスワードを 1 回ハッシュする', async () => {
     const hashPassword = vi.spyOn(PasswordService, 'hashPassword')
     await expect(
-      createSession({ email: 'nobody@example.com', password: 'wrong-horse' }),
+      createSession({ email: 'nobody@example.com', password: 'wrong-horse', userAgent: undefined }),
     ).rejects.toStrictEqual(new UnauthorizedError('メールアドレスまたはパスワードが違います。'))
     expect(hashPassword).toHaveBeenCalledExactlyOnceWith({ password: 'wrong-horse' })
+  })
+
+  test('同じアドレスへの 11 回目からは、正しいパスワードでも受け付けない（パスワードも確かめない）', async () => {
+    await signUp(taro)
+    const verifyPassword = vi.spyOn(PasswordService, 'verifyPassword').mockResolvedValue(false)
+    for (let attempt = 1; attempt <= 10; attempt += 1) {
+      await expect(
+        createSession({ email: taro.email, password: 'wrong-horse', userAgent: undefined }),
+      ).rejects.toBeInstanceOf(UnauthorizedError)
+    }
+    await expect(
+      createSession({ email: taro.email, password: taro.password, userAgent: undefined }),
+    ).rejects.toStrictEqual(new TooManyRequestsError({ retryAfter: 60 }))
+    expect(verifyPassword).toHaveBeenCalledTimes(10)
+  })
+
+  test('知らないアドレスも同じ回数で止まる（止まったかどうかから、登録の有無は分からない）', async () => {
+    vi.spyOn(PasswordService, 'hashPassword').mockResolvedValue('$2b$10$hash')
+    for (let attempt = 1; attempt <= 10; attempt += 1) {
+      await expect(
+        createSession({
+          email: 'nobody@example.com',
+          password: 'wrong-horse',
+          userAgent: undefined,
+        }),
+      ).rejects.toBeInstanceOf(UnauthorizedError)
+    }
+    await expect(
+      createSession({ email: 'nobody@example.com', password: 'wrong-horse', userAgent: undefined }),
+    ).rejects.toStrictEqual(new TooManyRequestsError({ retryAfter: 60 }))
   })
 
   test('退会したユーザーはログインできない', async () => {
     const signup = await signUp(taro)
     await deleteMe({ userId: signup.user.id })
     await expect(
-      createSession({ email: taro.email, password: taro.password }),
+      createSession({ email: taro.email, password: taro.password, userAgent: undefined }),
     ).rejects.toBeInstanceOf(UnauthorizedError)
   })
 
   test('2 段階認証が有効なユーザーは、まだログインにならない: 2 段階目のトークンだけを返す', async () => {
     const signup = await signUp(taro)
     await enableTotp(signup.user.id)
-    const session = await createSession({ email: taro.email, password: taro.password })
+    const session = await createSession({
+      email: taro.email,
+      password: taro.password,
+      userAgent: undefined,
+    })
     expect(session).toStrictEqual({
       type: 'second-factor',
       secondFactor: 'totp',
@@ -113,7 +175,11 @@ describe('createSession', () => {
   test('2 段階目のトークンは、アクセストークンとしてもリフレッシュトークンとしても通らない', async () => {
     const signup = await signUp(taro)
     await enableTotp(signup.user.id)
-    const session = await createSession({ email: taro.email, password: taro.password })
+    const session = await createSession({
+      email: taro.email,
+      password: taro.password,
+      userAgent: undefined,
+    })
     assert(session.type === 'second-factor')
     await expect(
       JwtService.verifyAccessToken({ token: session.secondFactorToken }),
@@ -125,7 +191,7 @@ describe('createSession', () => {
     const signup = await signUp(taro)
     await enableTotp(signup.user.id)
     await expect(
-      createSession({ email: taro.email, password: 'wrong-horse' }),
+      createSession({ email: taro.email, password: 'wrong-horse', userAgent: undefined }),
     ).rejects.toStrictEqual(new UnauthorizedError('メールアドレスまたはパスワードが違います。'))
   })
 
@@ -134,11 +200,16 @@ describe('createSession', () => {
     const signup = await signUp(taro)
     const totp = await enableTotp(signup.user.id)
     passTime(30_000)
-    const first = await createSession({ email: taro.email, password: taro.password })
+    const first = await createSession({
+      email: taro.email,
+      password: taro.password,
+      userAgent: undefined,
+    })
     assert(first.type === 'second-factor')
     const session = await createSessionSecondFactor({
       secondFactorToken: first.secondFactorToken,
       code: makeTotpCode(totp.secret),
+      userAgent: undefined,
     })
     expect(session.user).toStrictEqual({ ...signup.user, totpEnabled: true })
   })
@@ -154,7 +225,23 @@ describe('refreshSession', () => {
     expect(refreshed.refreshToken).not.toBe(signup.refreshToken)
     await expect(
       JwtService.verifyAccessToken({ token: refreshed.accessToken }),
-    ).resolves.toStrictEqual({ userId: signup.user.id })
+    ).resolves.toStrictEqual({ userId: signup.user.id, deviceId: refreshed.deviceId })
+  })
+
+  test('更新しても、同じ端末のまま', async () => {
+    freezeTime()
+    const signup = await signUp(taro)
+    const { deviceId } = await JwtService.verifyAccessToken({ token: signup.accessToken })
+    passTime(60_000)
+    const first = await refreshSession({ refreshToken: signup.refreshToken })
+    // 同時に送ったリクエストは、同じ（置き換えられたばかりの）トークンを持っている。
+    const second = await refreshSession({ refreshToken: signup.refreshToken })
+    for (const refreshed of [first, second]) {
+      expect(refreshed.deviceId).toBe(deviceId)
+      await expect(
+        JwtService.verifyAccessToken({ token: refreshed.accessToken }),
+      ).resolves.toStrictEqual({ userId: signup.user.id, deviceId })
+    }
   })
 
   test('更新は続けられる（新しいリフレッシュトークンで、同じログインのまま次の更新ができる）', async () => {
@@ -216,7 +303,11 @@ describe('refreshSession', () => {
   test('再利用で失効するのはそのログインだけ（別の端末のログインは残る）', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const signup = await signUp(taro)
-    const other = await createSession({ email: taro.email, password: taro.password })
+    const other = await createSession({
+      email: taro.email,
+      password: taro.password,
+      userAgent: undefined,
+    })
     assert(other.type === 'session')
     const first = await refreshSession({ refreshToken: signup.refreshToken })
     await refreshSession({ refreshToken: first.refreshToken })
@@ -322,7 +413,11 @@ describe('deleteSession', () => {
 
   test('ほかの端末のログインは残る', async () => {
     const signup = await signUp(taro)
-    const other = await createSession({ email: taro.email, password: taro.password })
+    const other = await createSession({
+      email: taro.email,
+      password: taro.password,
+      userAgent: undefined,
+    })
     assert(other.type === 'session')
     await deleteSession({ refreshToken: signup.refreshToken })
     await expect(refreshSession({ refreshToken: other.refreshToken })).resolves.toBeDefined()

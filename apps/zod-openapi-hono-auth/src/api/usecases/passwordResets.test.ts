@@ -4,7 +4,6 @@ import { assert, describe, expect, test, vi } from 'vite-plus/test'
 
 import { DatabaseError, MailError, UnauthorizedError } from '@/api/errors'
 import { db } from '@/api/infra'
-import * as MailService from '@/api/services/mails'
 import * as PasswordResetService from '@/api/services/passwordResets'
 import * as PasswordService from '@/api/services/passwords'
 import * as UserService from '@/api/services/users'
@@ -63,8 +62,20 @@ describe('createPasswordReset', () => {
     await requestReset()
     await expect(db.select().from(userRefreshTokenFamily)).resolves.toHaveLength(1)
     await expect(
-      createSession({ email: taro.email, password: taro.password }),
+      createSession({ email: taro.email, password: taro.password, userAgent: undefined }),
     ).resolves.toBeDefined()
+  })
+
+  test('同じ宛先への 6 通目からは送らず、行も増やさない。ログに残す', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await signUp(taro)
+    const readMails = stubResend()
+    for (let request = 1; request <= 6; request += 1) {
+      await createPasswordReset({ email: taro.email, origin: ORIGIN })
+    }
+    expect(readMails()).toHaveLength(5)
+    await expect(db.select().from(userPasswordReset)).resolves.toHaveLength(5)
+    expect(warn).toHaveBeenCalledExactlyOnceWith('メールを送りませんでした（同じ宛先への回数制限）')
   })
 
   test('知らないアドレスには何も送らず、何も保存しない', async () => {
@@ -117,16 +128,16 @@ describe('updatePassword', () => {
       updatePassword({ token, password: NEW_PASSWORD, origin: ORIGIN }),
     ).resolves.toBeUndefined()
     await expect(
-      createSession({ email: taro.email, password: NEW_PASSWORD }),
+      createSession({ email: taro.email, password: NEW_PASSWORD, userAgent: undefined }),
     ).resolves.toMatchObject({ type: 'session', user: { id: signup.user.id } })
     await expect(
-      createSession({ email: taro.email, password: taro.password }),
+      createSession({ email: taro.email, password: taro.password, userAgent: undefined }),
     ).rejects.toStrictEqual(new UnauthorizedError('メールアドレスまたはパスワードが違います。'))
   })
 
   test('そのユーザーのすべてのログインを終わらせ、新しいログインは作らない', async () => {
     await signUp(taro)
-    await createSession({ email: taro.email, password: taro.password })
+    await createSession({ email: taro.email, password: taro.password, userAgent: undefined })
     await expect(db.select().from(userRefreshTokenFamily)).resolves.toHaveLength(2)
     const { token } = await requestReset()
     await updatePassword({ token, password: NEW_PASSWORD, origin: ORIGIN })
@@ -139,7 +150,7 @@ describe('updatePassword', () => {
     const { token } = await requestReset()
     await updatePassword({ token, password: NEW_PASSWORD, origin: ORIGIN })
     await expect(
-      createSession({ email: taro.email, password: NEW_PASSWORD }),
+      createSession({ email: taro.email, password: NEW_PASSWORD, userAgent: undefined }),
     ).resolves.toMatchObject({ type: 'second-factor' })
   })
 
@@ -164,21 +175,13 @@ describe('updatePassword', () => {
     ).resolves.toBeUndefined()
     expect(warn).toHaveBeenCalledExactlyOnceWith(
       'パスワード変更のお知らせメールを送れませんでした',
-      { statusCode: 422, name: 'validation_error', message: 'Invalid `to` field.' },
+      new MailError({
+        cause: { statusCode: 422, name: 'validation_error', message: 'Invalid `to` field.' },
+      }),
     )
     await expect(
-      createSession({ email: taro.email, password: NEW_PASSWORD }),
+      createSession({ email: taro.email, password: NEW_PASSWORD, userAgent: undefined }),
     ).resolves.toBeDefined()
-  })
-
-  test('お知らせのメールを送るときの、メールに関するものでないエラーはそのまま投げる', async () => {
-    await signUp(taro)
-    const { token } = await requestReset()
-    const failure = new Error('unexpected')
-    vi.spyOn(MailService, 'sendMail').mockRejectedValue(failure)
-    await expect(updatePassword({ token, password: NEW_PASSWORD, origin: ORIGIN })).rejects.toBe(
-      failure,
-    )
   })
 
   test('知らないトークンは、パスワードをハッシュする前に UnauthorizedError になる', async () => {
@@ -199,7 +202,7 @@ describe('updatePassword', () => {
       updatePassword({ token, password: 'another-horse', origin: ORIGIN }),
     ).rejects.toStrictEqual(new UnauthorizedError('リンクが無効か、期限が切れています。'))
     await expect(
-      createSession({ email: taro.email, password: NEW_PASSWORD }),
+      createSession({ email: taro.email, password: NEW_PASSWORD, userAgent: undefined }),
     ).resolves.toBeDefined()
   })
 

@@ -1,11 +1,19 @@
 import type { RouteHandler } from '@hono/zod-openapi'
-import type { Context } from 'hono'
 import { deleteCookie, setCookie } from 'hono/cookie'
 
-import { OAUTH_COOKIE_MAX_AGE, OAUTH_STATE_COOKIE, OAUTH_VERIFIER_COOKIE } from '@/api/constants'
+import {
+  ACCESS_TOKEN_COOKIE,
+  ACCESS_TOKEN_MAX_AGE,
+  OAUTH_COOKIE_MAX_AGE,
+  OAUTH_STATE_COOKIE,
+  OAUTH_VERIFIER_COOKIE,
+  REFRESH_TOKEN_COOKIE,
+  REFRESH_TOKEN_MAX_AGE,
+  SECOND_FACTOR_TOKEN_COOKIE,
+  SECOND_FACTOR_TOKEN_MAX_AGE,
+} from '@/api/constants'
 import { ConflictError, OauthProviderError, UnauthorizedError } from '@/api/errors'
 import type { Env } from '@/api/lib'
-import { setSecondFactorCookie, setSessionCookies } from '@/api/lib'
 import type {
   getOauthGithubCallbackRoute,
   getOauthGithubRoute,
@@ -14,44 +22,9 @@ import type {
 } from '@/api/routes'
 import * as OauthUseCase from '@/api/usecases'
 
-type OauthCookies = {
-  /** 認可リクエストの `state` */
-  readonly state: string
-  /** PKCE の verifier */
-  readonly verifier: string
-}
-
-/**
- * 認可リクエストの `state` と PKCE の verifier を Cookie に保持する。
- *
- * Cookie は `Strict` ではなく `SameSite=Lax` にする。コールバックはプロバイダーから始まる
- * 画面遷移なので、`Strict` の Cookie は送られてこない。有効期間は 10 分で、コールバックが
- * 削除する。
- */
-function setOauthCookies(c: Context, cookies: OauthCookies) {
-  setCookie(c, OAUTH_STATE_COOKIE, cookies.state, {
-    prefix: 'host',
-    httpOnly: true,
-    secure: true,
-    sameSite: 'Lax',
-    path: '/',
-    maxAge: OAUTH_COOKIE_MAX_AGE,
-  })
-  setCookie(c, OAUTH_VERIFIER_COOKIE, cookies.verifier, {
-    prefix: 'host',
-    httpOnly: true,
-    secure: true,
-    sameSite: 'Lax',
-    path: '/',
-    maxAge: OAUTH_COOKIE_MAX_AGE,
-  })
-}
-
-/** 認可リクエストの Cookie を 2 つとも削除する。コールバックで 1 度だけ使う。 */
-function deleteOauthCookies(c: Context) {
-  deleteCookie(c, OAUTH_STATE_COOKIE, { prefix: 'host', secure: true, path: '/' })
-  deleteCookie(c, OAUTH_VERIFIER_COOKIE, { prefix: 'host', secure: true, path: '/' })
-}
+// 認可リクエストの `state` と PKCE の verifier の Cookie は、`Strict` ではなく `SameSite=Lax` に
+// する。コールバックはプロバイダーから始まる画面遷移なので、`Strict` の Cookie は送られてこない。
+// 有効期間は 10 分で、コールバックが 1 度だけ使って削除する。
 
 /**
  * GET /api/oauth/github: GitHub ログインを始める。
@@ -67,7 +40,22 @@ export const getOauthGithubRouteHandler: RouteHandler<typeof getOauthGithubRoute
     redirectUri: new URL('/api/oauth/github/callback', c.req.url).href,
   })
   c.header('Cache-Control', 'no-store')
-  setOauthCookies(c, authorization)
+  setCookie(c, OAUTH_STATE_COOKIE, authorization.state, {
+    prefix: 'host',
+    httpOnly: true,
+    secure: true,
+    sameSite: 'Lax',
+    path: '/',
+    maxAge: OAUTH_COOKIE_MAX_AGE,
+  })
+  setCookie(c, OAUTH_VERIFIER_COOKIE, authorization.verifier, {
+    prefix: 'host',
+    httpOnly: true,
+    secure: true,
+    sameSite: 'Lax',
+    path: '/',
+    maxAge: OAUTH_COOKIE_MAX_AGE,
+  })
   return c.redirect(authorization.url, 302)
 }
 
@@ -90,7 +78,8 @@ export const getOauthGithubCallbackRouteHandler: RouteHandler<
 > = async (c) => {
   const data = { ...c.req.valid('query'), ...c.req.valid('cookie') }
   c.header('Cache-Control', 'no-store')
-  deleteOauthCookies(c)
+  deleteCookie(c, OAUTH_STATE_COOKIE, { prefix: 'host', secure: true, path: '/' })
+  deleteCookie(c, OAUTH_VERIFIER_COOKIE, { prefix: 'host', secure: true, path: '/' })
   try {
     const session = await OauthUseCase.createGithubSession({
       code: data.code,
@@ -98,19 +87,41 @@ export const getOauthGithubCallbackRouteHandler: RouteHandler<
       expectedState: data['__Host-oauth_state'],
       verifier: data['__Host-oauth_verifier'],
       redirectUri: new URL('/api/oauth/github/callback', c.req.url).href,
+      userAgent: c.var.userAgent,
     })
     if (session.type === 'second-factor') {
-      setSecondFactorCookie(c, session)
+      setCookie(c, SECOND_FACTOR_TOKEN_COOKIE, session.secondFactorToken, {
+        prefix: 'host',
+        httpOnly: true,
+        secure: true,
+        sameSite: 'Strict',
+        path: '/',
+        maxAge: SECOND_FACTOR_TOKEN_MAX_AGE,
+      })
       return c.redirect('/second-factor', 302)
     }
-    setSessionCookies(c, session)
+    setCookie(c, ACCESS_TOKEN_COOKIE, session.accessToken, {
+      prefix: 'host',
+      httpOnly: true,
+      secure: true,
+      sameSite: 'Strict',
+      path: '/',
+      maxAge: ACCESS_TOKEN_MAX_AGE,
+    })
+    setCookie(c, REFRESH_TOKEN_COOKIE, session.refreshToken, {
+      prefix: 'host',
+      httpOnly: true,
+      secure: true,
+      sameSite: 'Strict',
+      path: '/',
+      maxAge: REFRESH_TOKEN_MAX_AGE,
+    })
     return c.redirect('/', 302)
   } catch (error) {
     if (error instanceof UnauthorizedError || error instanceof ConflictError) {
       return c.redirect('/?error=oauth', 302)
     }
     if (error instanceof OauthProviderError) {
-      // oxlint-disable-next-line no-console
       console.error('github エラー', error.cause)
       return c.redirect('/?error=oauth', 302)
     }
@@ -132,7 +143,22 @@ export const getOauthGoogleRouteHandler: RouteHandler<typeof getOauthGoogleRoute
     redirectUri: new URL('/api/oauth/google/callback', c.req.url).href,
   })
   c.header('Cache-Control', 'no-store')
-  setOauthCookies(c, authorization)
+  setCookie(c, OAUTH_STATE_COOKIE, authorization.state, {
+    prefix: 'host',
+    httpOnly: true,
+    secure: true,
+    sameSite: 'Lax',
+    path: '/',
+    maxAge: OAUTH_COOKIE_MAX_AGE,
+  })
+  setCookie(c, OAUTH_VERIFIER_COOKIE, authorization.verifier, {
+    prefix: 'host',
+    httpOnly: true,
+    secure: true,
+    sameSite: 'Lax',
+    path: '/',
+    maxAge: OAUTH_COOKIE_MAX_AGE,
+  })
   return c.redirect(authorization.url, 302)
 }
 
@@ -155,7 +181,8 @@ export const getOauthGoogleCallbackRouteHandler: RouteHandler<
 > = async (c) => {
   const data = { ...c.req.valid('query'), ...c.req.valid('cookie') }
   c.header('Cache-Control', 'no-store')
-  deleteOauthCookies(c)
+  deleteCookie(c, OAUTH_STATE_COOKIE, { prefix: 'host', secure: true, path: '/' })
+  deleteCookie(c, OAUTH_VERIFIER_COOKIE, { prefix: 'host', secure: true, path: '/' })
   try {
     const session = await OauthUseCase.createGoogleSession({
       code: data.code,
@@ -163,19 +190,41 @@ export const getOauthGoogleCallbackRouteHandler: RouteHandler<
       expectedState: data['__Host-oauth_state'],
       verifier: data['__Host-oauth_verifier'],
       redirectUri: new URL('/api/oauth/google/callback', c.req.url).href,
+      userAgent: c.var.userAgent,
     })
     if (session.type === 'second-factor') {
-      setSecondFactorCookie(c, session)
+      setCookie(c, SECOND_FACTOR_TOKEN_COOKIE, session.secondFactorToken, {
+        prefix: 'host',
+        httpOnly: true,
+        secure: true,
+        sameSite: 'Strict',
+        path: '/',
+        maxAge: SECOND_FACTOR_TOKEN_MAX_AGE,
+      })
       return c.redirect('/second-factor', 302)
     }
-    setSessionCookies(c, session)
+    setCookie(c, ACCESS_TOKEN_COOKIE, session.accessToken, {
+      prefix: 'host',
+      httpOnly: true,
+      secure: true,
+      sameSite: 'Strict',
+      path: '/',
+      maxAge: ACCESS_TOKEN_MAX_AGE,
+    })
+    setCookie(c, REFRESH_TOKEN_COOKIE, session.refreshToken, {
+      prefix: 'host',
+      httpOnly: true,
+      secure: true,
+      sameSite: 'Strict',
+      path: '/',
+      maxAge: REFRESH_TOKEN_MAX_AGE,
+    })
     return c.redirect('/', 302)
   } catch (error) {
     if (error instanceof UnauthorizedError || error instanceof ConflictError) {
       return c.redirect('/?error=oauth', 302)
     }
     if (error instanceof OauthProviderError) {
-      // oxlint-disable-next-line no-console
       console.error('google エラー', error.cause)
       return c.redirect('/?error=oauth', 302)
     }

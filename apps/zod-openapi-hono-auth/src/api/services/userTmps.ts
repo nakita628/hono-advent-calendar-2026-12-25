@@ -1,14 +1,18 @@
-import { and, eq, gt, lte } from 'drizzle-orm'
+import { and, eq, gt } from 'drizzle-orm'
+import { sha256 } from 'hono/utils/crypto'
+import * as z from 'zod'
 
 import { DatabaseError } from '@/api/errors'
 import { db } from '@/api/infra'
 import { userTmp } from '@/db'
 
-import { hashSha256 } from './hashes'
-
 // 登録のリンクのトークンは、ここで作り、ここでハッシュ化する。テーブルに入るのは SHA-256
 // ハッシュで、このモジュールから出ていくのはメールに書くトークン。テーブルを見られても、他人の
 // 登録を終えることはできない。
+//
+// トークンは 256 ビットの乱数なので、パスワードと違って、総当たりに備えた遅いハッシュは要らない。
+// hono の `sha256` が null を返すのは Web Crypto API が無い環境だけで、Workers では起こらない。
+// 起きたら、ハッシュ無しで進めずに投げる。
 
 type CreateUserTmpInput = {
   /** 確かめるメールアドレス（前後の空白を除き、小文字にしたもの） */
@@ -24,26 +28,21 @@ type CreateUserTmpInput = {
  *
  * `users` にはまだ何も書かない。1 つのアドレスが複数の行を持てる（メールごとに 1 行）。送った
  * リンクはどれも期限まで使えるので、もう一度頼んでも、先に届いたメールのリンクは使えるまま。
- * そのアドレスの期限切れの行は、同じトランザクション（D1 の batch）で削除する。
+ * 期限の切れた行は、日次の処理（`deleteStaleRows`）が消す。
  *
  * @returns `token`（256 ビットの乱数の 16 進）。どこにも保存しない
  * @throws DatabaseError
  */
 export async function createUserTmp(input: CreateUserTmpInput) {
   const token = crypto.getRandomValues(new Uint8Array(32)).toHex()
-  const tokenHash = await hashSha256({ value: token })
+  const tokenHash = z.string().parse(await sha256(token))
   try {
-    await db.batch([
-      db
-        .delete(userTmp)
-        .where(and(eq(userTmp.email, input.email), lte(userTmp.expiresAt, input.now))),
-      db.insert(userTmp).values({
-        email: input.email,
-        tokenHash,
-        expiresAt: input.expiresAt,
-        createdAt: input.now,
-      }),
-    ])
+    await db.insert(userTmp).values({
+      email: input.email,
+      tokenHash,
+      expiresAt: input.expiresAt,
+      createdAt: input.now,
+    })
   } catch (cause) {
     throw new DatabaseError({ cause })
   }
@@ -65,7 +64,7 @@ type ReadUserTmpInput = {
  * @throws DatabaseError
  */
 export async function readUserTmp(input: ReadUserTmpInput) {
-  const tokenHash = await hashSha256({ value: input.token })
+  const tokenHash = z.string().parse(await sha256(input.token))
   try {
     const rows = await db
       .select({ email: userTmp.email })

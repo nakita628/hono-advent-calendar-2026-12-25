@@ -1,4 +1,4 @@
-import { and, eq, lte } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { sha256 } from 'hono/utils/crypto'
 import { ok, ResultAsync, safeTry } from 'neverthrow'
 import * as z from 'zod'
@@ -31,8 +31,7 @@ const CreatePasswordResetInput = z
  * パスワードの再設定を登録し、メールのリンクに入れるトークンを返す。
  *
  * 1 人のユーザーが複数の行を持てる（メールごとに 1 行）。送ったリンクは、期限が切れるか、どれか
- * 1 つが使われるまで、どれも使える。そのユーザーの期限切れの行は、同じトランザクション（D1 の
- * batch）で削除する。
+ * 1 つが使われるまで、どれも使える。期限の切れた行は、日次の処理（`deleteStaleRows`）が消す。
  *
  * ```mermaid
  * erDiagram
@@ -42,7 +41,7 @@ const CreatePasswordResetInput = z
  *   }
  *   user_password_reset {
  *     string id PK "新しい cuid2"
- *     string userId FK "userId（このユーザーの期限切れの行は削除）"
+ *     string userId FK "userId"
  *     string tokenHash UK "新しいトークンの SHA-256"
  *     datetime expiresAt "expiresAt"
  *     datetime createdAt "now"
@@ -57,27 +56,14 @@ const CreatePasswordResetInput = z
 export const createPasswordReset = (input: z.infer<typeof CreatePasswordResetInput>) =>
   safeTry(async function* () {
     const token = crypto.getRandomValues(new Uint8Array(32)).toHex()
-    const tokenHash = await sha256(token)
-    if (tokenHash === null) {
-      throw new Error('この環境では SHA-256 を使えません')
-    }
+    const tokenHash = z.string().parse(await sha256(token))
     yield* ResultAsync.fromPromise(
-      db.batch([
-        db
-          .delete(userPasswordReset)
-          .where(
-            and(
-              eq(userPasswordReset.userId, input.userId),
-              lte(userPasswordReset.expiresAt, input.now),
-            ),
-          ),
-        db.insert(userPasswordReset).values({
-          userId: input.userId,
-          tokenHash,
-          expiresAt: input.expiresAt,
-          createdAt: input.now,
-        }),
-      ]),
+      db.insert(userPasswordReset).values({
+        userId: input.userId,
+        tokenHash,
+        expiresAt: input.expiresAt,
+        createdAt: input.now,
+      }),
       (cause) => databaseError({ cause }),
     )
     return ok({ token } as const)
@@ -118,10 +104,7 @@ const DeletePasswordResetInput = z
  */
 export const deletePasswordReset = (input: z.infer<typeof DeletePasswordResetInput>) =>
   safeTry(async function* () {
-    const tokenHash = await sha256(input.token)
-    if (tokenHash === null) {
-      throw new Error('この環境では SHA-256 を使えません')
-    }
+    const tokenHash = z.string().parse(await sha256(input.token))
     const rows = yield* ResultAsync.fromPromise(
       db
         .delete(userPasswordReset)

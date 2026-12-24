@@ -54,8 +54,8 @@ export class ConflictError extends Schema.TaggedError<ConflictError>()('Conflict
 }) {}
 
 /**
- * 間違ったコードが多すぎて、そのユーザーの 2 段階目をロックしている（429）。`retryAfter` は残りの
- * 秒数。
+ * 試行が多すぎるので、しばらく受け付けない（429）。間違ったコードが続いて 2 段階目をロックして
+ * いるか、同じアドレスへのログインの試行が 1 分間の回数を超えた。`retryAfter` は待つ秒数。
  */
 export class TooManyRequestsError extends Schema.TaggedError<TooManyRequestsError>()(
   'TooManyRequestsError',

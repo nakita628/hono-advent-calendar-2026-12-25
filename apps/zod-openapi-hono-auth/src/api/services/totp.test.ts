@@ -1,9 +1,8 @@
 import { createId } from '@paralleldrive/cuid2'
-import { decodeProtectedHeader, EncryptJWT } from 'jose'
+import { decodeProtectedHeader, EncryptJWT, generateSecret } from 'jose'
 import { Secret, TOTP } from 'otpauth'
 import { describe, expect, test } from 'vite-plus/test'
 
-import { generateTotpEncryptionKey } from '../../../scripts/keys.ts'
 import { createRecoveryCodes, createTotpSecret, verifyTotpCode } from './totp'
 
 // 時間ステップ 59,000,000 の始まり（30 秒 × 59,000,000）。
@@ -20,11 +19,6 @@ function codeAt(secret: string, counter: number) {
     period: 30,
     secret: Secret.fromBase32(secret),
   }).generate({ timestamp: counter * 30 * 1000 })
-}
-
-/** 正しいコードと必ず違う 6 桁（1 桁目を 1 つずらす）。 */
-function wrongCode(code: string) {
-  return `${(Number(code[0]) + 1) % 10}${code.slice(1)}`
 }
 
 describe('createTotpSecret', () => {
@@ -114,11 +108,13 @@ describe('verifyTotpCode', () => {
 
   test('間違ったコードは undefined', async () => {
     const created = await createTotpSecret({ userId, email: 'taro@example.com' })
+    const code = codeAt(created.secret, COUNTER)
     await expect(
       verifyTotpCode({
         userId,
         encryptedSecret: created.encryptedSecret,
-        code: wrongCode(codeAt(created.secret, COUNTER)),
+        // 正しいコードの 1 桁目を 1 つずらした 6 桁。
+        code: `${(Number(code[0]) + 1) % 10}${code.slice(1)}`,
         now: NOW,
         afterCounter: undefined,
       }),
@@ -173,7 +169,7 @@ describe('verifyTotpCode', () => {
     const encryptedSecret = await new EncryptJWT({ secret })
       .setProtectedHeader({ alg: 'dir', enc: 'A256GCM' })
       .setSubject(userId)
-      .encrypt({ kty: 'oct', k: await generateTotpEncryptionKey() })
+      .encrypt(await generateSecret('A256GCM'))
     await expect(
       verifyTotpCode({
         userId,

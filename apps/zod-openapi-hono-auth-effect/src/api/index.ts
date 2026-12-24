@@ -4,9 +4,12 @@ import { csrf } from 'hono/csrf'
 import { HTTPException } from 'hono/http-exception'
 
 import {
+  deleteMeDevicesIdRouteHandler,
+  deleteMeDevicesRouteHandler,
   deleteMeRouteHandler,
   deleteMeTotpRouteHandler,
   deleteSessionRouteHandler,
+  getMeDevicesRouteHandler,
   getMeRouteHandler,
   getOauthGithubCallbackRouteHandler,
   getOauthGithubRouteHandler,
@@ -23,11 +26,14 @@ import {
   putPasswordRouteHandler,
 } from '@/api/handlers'
 import type { Env } from '@/api/lib'
-import { auth } from '@/api/middleware'
+import { auth, clientInfo } from '@/api/middleware'
 import {
+  deleteMeDevicesIdRoute,
+  deleteMeDevicesRoute,
   deleteMeRoute,
   deleteMeTotpRoute,
   deleteSessionRoute,
+  getMeDevicesRoute,
   getMeRoute,
   getOauthGithubCallbackRoute,
   getOauthGithubRoute,
@@ -71,6 +77,9 @@ export const app = new OpenAPIHono<Env>({
 // `csrf()` はそのうえで `Sec-Fetch-Site` / `Origin` を確かめる。
 app.use(csrf())
 
+// ログインした端末の記録に使う User-Agent を、handler に渡す。
+app.use('/api/*', clientInfo)
+
 // /api 配下は、ミドルウェアが公開の操作として挙げたものを除き、ログイン中のユーザーが必要。
 // トークンの更新もミドルウェアが行うので、handler はトークンを扱わない。
 app.use('/api/*', auth)
@@ -105,6 +114,9 @@ export const api = app
   .openapi(postSessionSecondFactorRoute, postSessionSecondFactorRouteHandler)
   .openapi(getMeRoute, getMeRouteHandler)
   .openapi(deleteMeRoute, deleteMeRouteHandler)
+  .openapi(getMeDevicesRoute, getMeDevicesRouteHandler)
+  .openapi(deleteMeDevicesRoute, deleteMeDevicesRouteHandler)
+  .openapi(deleteMeDevicesIdRoute, deleteMeDevicesIdRouteHandler)
   .openapi(postMeTotpRoute, postMeTotpRouteHandler)
   .openapi(putMeTotpRoute, putMeTotpRouteHandler)
   .openapi(deleteMeTotpRoute, deleteMeTotpRouteHandler)

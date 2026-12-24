@@ -34,7 +34,10 @@ const utcNow = (() => {
   }
 })()
 
-/** ユーザー。すべてのユーザーが属する親テーブル。行は追加するだけで、更新しない。 */
+/**
+ * ユーザー。すべてのユーザーが属する親テーブル。持つのは ID だけで、行は追加するだけ。更新は
+ * しない。属性・状態・ログイン方法は、それぞれの子テーブルに分ける。
+ */
 export const users = sqliteTable(
   'users',
   {
@@ -42,8 +45,6 @@ export const users = sqliteTable(
     id: text('id')
       .notNull()
       .$defaultFn(() => createId()),
-    /** 表示名 */
-    name: text('name').notNull(),
     /** 登録した日時 */
     createdAt: utcDateTime('createdAt').notNull().$defaultFn(utcNow),
   },
@@ -51,10 +52,36 @@ export const users = sqliteTable(
 )
 
 /**
+ * ユーザーの属性。users に列を足したくなったら、ここに足す。有効なユーザーを読むときは、
+ * user_active とここを JOIN する（どちらも主キーがユーザー ID なので、1 対 1）。
+ */
+export const userDetail = sqliteTable(
+  'user_detail',
+  {
+    /** ユーザー ID */
+    userId: text('userId').notNull(),
+    /** 表示名 */
+    name: text('name').notNull(),
+    /** 属性を登録した日時 */
+    createdAt: utcDateTime('createdAt').notNull().$defaultFn(utcNow),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId] }),
+    foreignKey({
+      name: 'user_detail_userId_fkey',
+      columns: [table.userId],
+      foreignColumns: [users.id],
+    })
+      .onDelete('cascade')
+      .onUpdate('cascade'),
+  ],
+)
+
+/**
  * 仮登録のユーザー。リンクをメールで送ったが、まだ登録を終えていないメールアドレス。状態は
  * フラグではなく行で表す。登録を終えると users と user_active に移り、アドレスを確かめる前に
  * users へ書くことはない。1 つのアドレスが複数の行を持てる（送ったメールごとに 1 行）。どの
- * リンクも期限まで使える。
+ * リンクも期限まで使え、期限の切れた行は日次の処理が消す。
  */
 export const userTmp = sqliteTable(
   'user_tmp',
@@ -194,7 +221,10 @@ export const userLoginGoogle = sqliteTable(
   ],
 )
 
-/** 有効なユーザー（退会していないユーザー）。状態はフラグではなく行で表す。 */
+/**
+ * 有効なユーザー（退会していないユーザー）。状態はフラグではなく行で表す。ユーザーを読むときは
+ * ここから始めるので、退会したユーザーを除く条件を書き忘れることがない。
+ */
 export const userActive = sqliteTable(
   'user_active',
   {
@@ -215,7 +245,10 @@ export const userActive = sqliteTable(
   ],
 )
 
-/** 退会したユーザー。退会すると、行が user_active からここへ移る。 */
+/**
+ * 退会したユーザー。退会すると、行が user_active からここへ移る。日次の処理がここを見て、users の
+ * 行を消す。属性・認証情報などの子の行も、一緒に消える（ON DELETE CASCADE）。
+ */
 export const userLeave = sqliteTable(
   'user_leave',
   {
@@ -236,16 +269,24 @@ export const userLeave = sqliteTable(
   ],
 )
 
-/** リフレッシュトークンの系列。ログインごとに 1 行で、ログアウトか再利用の検知で消す。 */
+/**
+ * リフレッシュトークンの系列。ログインごとに 1 行で、ログアウトか再利用の検知で消す。期限の
+ * 切れた行は日次の処理が消す。持ち主に見せるログイン中の端末の 1 台でもある。
+ */
 export const userRefreshTokenFamily = sqliteTable(
   'user_refresh_token_family',
   {
-    /** 系列 ID（サーバーが発行する cuid2）。リフレッシュトークン（JWT）の `sid`。 */
+    /** 系列 ID（サーバーが発行する cuid2）。アクセストークンとリフレッシュトークン（JWT）の `sid`。 */
     id: text('id')
       .notNull()
       .$defaultFn(() => createId()),
     /** ユーザー ID */
     userId: text('userId').notNull(),
+    /**
+     * ログインしたときの User-Agent（先頭の 512 文字）。持ち主が端末を見分けるために使う。
+     * 送ってこなければ null。
+     */
+    userAgent: text('userAgent'),
     /** 系列の有効期限（ログインから数えた絶対的な期限。ローテーションでは延びない） */
     expiresAt: utcDateTime('expiresAt').notNull(),
     /** ログインした日時 */
@@ -307,7 +348,7 @@ export const userRefreshToken = sqliteTable(
 
 /**
  * 頼まれて、まだ使われていないパスワードの再設定。リンクを使うと行を消すので、リンクが使えるのは
- * 1 回だけ。
+ * 1 回だけ。期限の切れた行は日次の処理が消す。
  */
 export const userPasswordReset = sqliteTable(
   'user_password_reset',
@@ -339,7 +380,10 @@ export const userPasswordReset = sqliteTable(
   ],
 )
 
-/** まだ確かめていない設定の TOTP の秘密。コードで確かめると user_totp へ移る。 */
+/**
+ * まだ確かめていない設定の TOTP の秘密。コードで確かめると user_totp へ移る。期限の切れた行は
+ * 日次の処理が消す。
+ */
 export const userTotpTmp = sqliteTable(
   'user_totp_tmp',
   {
@@ -483,6 +527,7 @@ export const userTotpRecoveryCode = sqliteTable(
 export const relations = defineRelations(
   {
     users,
+    userDetail,
     userTmp,
     userEmail,
     userLoginHashedPassword,
@@ -501,6 +546,7 @@ export const relations = defineRelations(
   },
   (r) => ({
     users: {
+      detail: r.one.userDetail({ from: r.users.id, to: r.userDetail.userId }),
       emails: r.many.userEmail(),
       loginHashedPassword: r.one.userLoginHashedPassword({
         from: r.users.id,
@@ -517,6 +563,9 @@ export const relations = defineRelations(
       totpUses: r.many.userTotpUse(),
       totpFailures: r.many.userTotpFailure(),
       totpRecoveryCodes: r.many.userTotpRecoveryCode(),
+    },
+    userDetail: {
+      user: r.one.users({ from: r.userDetail.userId, to: r.users.id, optional: false }),
     },
     userEmail: { user: r.one.users({ from: r.userEmail.userId, to: r.users.id, optional: false }) },
     userLoginHashedPassword: {

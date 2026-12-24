@@ -1,13 +1,16 @@
 import type { RouteHandler } from '@hono/zod-openapi'
+import { deleteCookie, setCookie } from 'hono/cookie'
 
+import {
+  ACCESS_TOKEN_COOKIE,
+  ACCESS_TOKEN_MAX_AGE,
+  REFRESH_TOKEN_COOKIE,
+  REFRESH_TOKEN_MAX_AGE,
+  SECOND_FACTOR_TOKEN_COOKIE,
+  SECOND_FACTOR_TOKEN_MAX_AGE,
+} from '@/api/constants'
 import { TooManyRequestsError, UnauthorizedError } from '@/api/errors'
 import type { Env } from '@/api/lib'
-import {
-  deleteSecondFactorCookie,
-  deleteSessionCookies,
-  setSecondFactorCookie,
-  setSessionCookies,
-} from '@/api/lib'
 import type {
   deleteSessionRoute,
   postSessionRoute,
@@ -30,6 +33,7 @@ import * as SessionUseCase from '@/api/usecases'
  * - ログインできた: 201 ユーザー + Set-Cookie（`__Host-access_token`、`__Host-refresh_token`）
  * - 2 段階目が残っている: 202 `{ secondFactor }` + Set-Cookie（`__Host-second_factor_token`）
  * - UnauthorizedError（アドレスまたはパスワードが違う）: 401 problem
+ * - TooManyRequestsError（同じアドレスへの試行が多すぎる）: 429 problem + `Retry-After`
  * - それ以外（DatabaseError など）: `app.onError` まで投げる。500 problem
  */
 export const postSessionRouteHandler: RouteHandler<typeof postSessionRoute, Env> = async (c) => {
@@ -38,16 +42,39 @@ export const postSessionRouteHandler: RouteHandler<typeof postSessionRoute, Env>
     const session = await SessionUseCase.createSession({
       email: data.email,
       password: data.password,
+      userAgent: c.var.userAgent,
     })
     if (session.type === 'second-factor') {
-      setSecondFactorCookie(c, session)
+      setCookie(c, SECOND_FACTOR_TOKEN_COOKIE, session.secondFactorToken, {
+        prefix: 'host',
+        httpOnly: true,
+        secure: true,
+        sameSite: 'Strict',
+        path: '/',
+        maxAge: SECOND_FACTOR_TOKEN_MAX_AGE,
+      })
       return c.json(
         SecondFactorChallengeSchema.parse({ secondFactor: session.secondFactor }),
         202,
         { 'Cache-Control': 'no-store' },
       )
     }
-    setSessionCookies(c, session)
+    setCookie(c, ACCESS_TOKEN_COOKIE, session.accessToken, {
+      prefix: 'host',
+      httpOnly: true,
+      secure: true,
+      sameSite: 'Strict',
+      path: '/',
+      maxAge: ACCESS_TOKEN_MAX_AGE,
+    })
+    setCookie(c, REFRESH_TOKEN_COOKIE, session.refreshToken, {
+      prefix: 'host',
+      httpOnly: true,
+      secure: true,
+      sameSite: 'Strict',
+      path: '/',
+      maxAge: REFRESH_TOKEN_MAX_AGE,
+    })
     return c.json(UserSchema.parse(session.user), 201, { 'Cache-Control': 'no-store' })
   } catch (error) {
     if (error instanceof UnauthorizedError) {
@@ -61,6 +88,22 @@ export const postSessionRouteHandler: RouteHandler<typeof postSessionRoute, Env>
         } as const,
         401,
         { 'Content-Type': 'application/problem+json' },
+      )
+    }
+    if (error instanceof TooManyRequestsError) {
+      return c.json(
+        {
+          type: '/problems/too-many-requests',
+          title: 'Too Many Requests',
+          status: 429,
+          detail: 'ログインの試行が多すぎます。1 分ほど待ってからやり直してください。',
+          instance: c.req.path,
+        } as const,
+        429,
+        {
+          'Content-Type': 'application/problem+json',
+          'Retry-After': String(error.retryAfter),
+        },
       )
     }
     throw error
@@ -82,7 +125,8 @@ export const deleteSessionRouteHandler: RouteHandler<typeof deleteSessionRoute, 
 ) => {
   const data = c.req.valid('cookie')
   await SessionUseCase.deleteSession({ refreshToken: data['__Host-refresh_token'] })
-  deleteSessionCookies(c)
+  deleteCookie(c, ACCESS_TOKEN_COOKIE, { prefix: 'host', secure: true, path: '/' })
+  deleteCookie(c, REFRESH_TOKEN_COOKIE, { prefix: 'host', secure: true, path: '/' })
   return c.body(null, 204)
 }
 
@@ -107,9 +151,25 @@ export const postSessionSecondFactorRouteHandler: RouteHandler<
     const session = await SecondFactorUseCase.createSessionSecondFactor({
       secondFactorToken: data['__Host-second_factor_token'],
       code: data.code,
+      userAgent: c.var.userAgent,
     })
-    setSessionCookies(c, session)
-    deleteSecondFactorCookie(c)
+    setCookie(c, ACCESS_TOKEN_COOKIE, session.accessToken, {
+      prefix: 'host',
+      httpOnly: true,
+      secure: true,
+      sameSite: 'Strict',
+      path: '/',
+      maxAge: ACCESS_TOKEN_MAX_AGE,
+    })
+    setCookie(c, REFRESH_TOKEN_COOKIE, session.refreshToken, {
+      prefix: 'host',
+      httpOnly: true,
+      secure: true,
+      sameSite: 'Strict',
+      path: '/',
+      maxAge: REFRESH_TOKEN_MAX_AGE,
+    })
+    deleteCookie(c, SECOND_FACTOR_TOKEN_COOKIE, { prefix: 'host', secure: true, path: '/' })
     return c.json(UserSchema.parse(session.user), 201, { 'Cache-Control': 'no-store' })
   } catch (error) {
     if (error instanceof UnauthorizedError) {

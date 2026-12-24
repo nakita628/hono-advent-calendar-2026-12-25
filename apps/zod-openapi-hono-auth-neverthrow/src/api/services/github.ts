@@ -51,10 +51,7 @@ export const createGithubAuthorization = async (
   // ハッシュは 16 進で返る。`sha256` が null を返すのは Web Crypto API が無い環境だけで、
   // Workers では起こらない。起きたら、リクエストの失敗ではなくランタイムの欠陥なので、値では
   // 返さずに投げる（panic）。
-  const digest = await sha256(verifier)
-  if (digest === null) {
-    throw new Error('この環境では SHA-256 を使えません')
-  }
+  const digest = z.string().parse(await sha256(verifier))
   const query = new URLSearchParams({
     client_id: env.GITHUB_CLIENT_ID,
     redirect_uri: input.redirectUri,

@@ -12,14 +12,15 @@ generator Hekireki-Drizzle {
   output   = "src/db/schema.ts"
 }
 
-/// ユーザー。すべてのユーザーが属する親テーブル。行は追加するだけで、更新しない。
+/// ユーザー。すべてのユーザーが属する親テーブル。持つのは ID だけで、行は追加するだけ。更新は
+/// しない。属性・状態・ログイン方法は、それぞれの子テーブルに分ける。
 model User {
   /// ユーザー ID（サーバーが発行する cuid2）
   id                   String                   @id @default(cuid(2))
-  /// 表示名
-  name                 String
   /// 登録した日時
   createdAt            DateTime                 @default(now())
+  /// ユーザーの属性
+  detail               UserDetail?
   /// メールアドレス
   emails               UserEmail[]
   /// パスワードログインの認証情報
@@ -50,10 +51,25 @@ model User {
   @@map("users")
 }
 
+/// ユーザーの属性。users に列を足したくなったら、ここに足す。有効なユーザーを読むときは、
+/// user_active とここを JOIN する（どちらも主キーがユーザー ID なので、1 対 1）。
+model UserDetail {
+  /// ユーザー ID
+  userId    String   @id
+  /// 表示名
+  name      String
+  /// 属性を登録した日時
+  createdAt DateTime @default(now())
+  /// ユーザー
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_detail")
+}
+
 /// 仮登録のユーザー。リンクをメールで送ったが、まだ登録を終えていないメールアドレス。状態は
 /// フラグではなく行で表す。登録を終えると users と user_active に移り、アドレスを確かめる前に
 /// users へ書くことはない。1 つのアドレスが複数の行を持てる（送ったメールごとに 1 行）。どの
-/// リンクも期限まで使える。
+/// リンクも期限まで使え、期限の切れた行は日次の処理が消す。
 model UserTmp {
   /// 仮登録 ID（サーバーが発行する cuid2）
   id        String   @id @default(cuid(2))
@@ -135,7 +151,8 @@ model UserLoginGoogle {
   @@map("user_login_google")
 }
 
-/// 有効なユーザー（退会していないユーザー）。状態はフラグではなく行で表す。
+/// 有効なユーザー（退会していないユーザー）。状態はフラグではなく行で表す。ユーザーを読むときは
+/// ここから始めるので、退会したユーザーを除く条件を書き忘れることがない。
 model UserActive {
   /// ユーザー ID
   userId    String   @id
@@ -147,7 +164,8 @@ model UserActive {
   @@map("user_active")
 }
 
-/// 退会したユーザー。退会すると、行が user_active からここへ移る。
+/// 退会したユーザー。退会すると、行が user_active からここへ移る。日次の処理がここを見て、users の
+/// 行を消す。属性・認証情報などの子の行も、一緒に消える（ON DELETE CASCADE）。
 model UserLeave {
   /// ユーザー ID
   userId    String   @id
@@ -159,12 +177,16 @@ model UserLeave {
   @@map("user_leave")
 }
 
-/// リフレッシュトークンの系列。ログインごとに 1 行で、ログアウトか再利用の検知で消す。
+/// リフレッシュトークンの系列。ログインごとに 1 行で、ログアウトか再利用の検知で消す。期限の
+/// 切れた行は日次の処理が消す。持ち主に見せるログイン中の端末の 1 台でもある。
 model UserRefreshTokenFamily {
-  /// 系列 ID（サーバーが発行する cuid2）。リフレッシュトークン（JWT）の `sid`。
+  /// 系列 ID（サーバーが発行する cuid2）。アクセストークンとリフレッシュトークン（JWT）の `sid`。
   id        String             @id @default(cuid(2))
   /// ユーザー ID
   userId    String
+  /// ログインしたときの User-Agent（先頭の 512 文字）。持ち主が端末を見分けるために使う。
+  /// 送ってこなければ null。
+  userAgent String?
   /// 系列の有効期限（ログインから数えた絶対的な期限。ローテーションでは延びない）
   expiresAt DateTime
   /// ログインした日時
@@ -204,7 +226,7 @@ model UserRefreshToken {
 }
 
 /// 頼まれて、まだ使われていないパスワードの再設定。リンクを使うと行を消すので、リンクが使えるのは
-/// 1 回だけ。
+/// 1 回だけ。期限の切れた行は日次の処理が消す。
 model UserPasswordReset {
   /// 再設定 ID（サーバーが発行する cuid2）
   id        String   @id @default(cuid(2))
@@ -223,7 +245,8 @@ model UserPasswordReset {
   @@map("user_password_reset")
 }
 
-/// まだ確かめていない設定の TOTP の秘密。コードで確かめると user_totp へ移る。
+/// まだ確かめていない設定の TOTP の秘密。コードで確かめると user_totp へ移る。期限の切れた行は
+/// 日次の処理が消す。
 model UserTotpTmp {
   /// ユーザー ID（ユーザーごとに設定は 1 つ）
   userId          String   @id

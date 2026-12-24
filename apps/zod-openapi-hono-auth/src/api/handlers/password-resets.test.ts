@@ -10,6 +10,7 @@ const path = '/api/password-resets'
 
 beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.mocked(PasswordResetUseCase.createPasswordReset).mockResolvedValue()
 })
 
 describe('POST /api/password-resets', () => {
@@ -26,8 +27,11 @@ describe('POST /api/password-resets', () => {
     vi.mocked(PasswordResetUseCase.createPasswordReset).mockReturnValue(gate.promise)
     const res = await send('POST', path, { json: { email: 'taro@example.com' } })
     expect(res.status).toBe(202)
-    gate.resolve()
+    // 仕事は `waitUntil` に渡してあるので、応答の後も続く。失敗すればログに出る。
+    const failure = new MailError({ cause: 'refused' })
+    gate.reject(failure)
     await settleBackground()
+    expect(console.error).toHaveBeenCalledExactlyOnceWith('メールを送れませんでした', failure)
   })
 
   test('usecase に、小文字にしたアドレスと、リクエストの origin を渡す', async () => {
@@ -40,20 +44,17 @@ describe('POST /api/password-resets', () => {
   })
 
   test.each([
-    [
-      'DatabaseError',
-      new DatabaseError({ cause: 'D1 is down' }),
-      'データベースエラー',
-      'D1 is down',
-    ],
-    ['MailError', new MailError({ cause: 'refused' }), 'メールエラー', 'refused'],
-  ])('%s でも応答は 202 のまま。原因はログに出す', async (_name, failure, message, cause) => {
+    ['DatabaseError', new DatabaseError({ cause: 'D1 is down' })],
+    ['MailError', new MailError({ cause: 'refused' })],
+    ['想定外のエラー', new TypeError('a bug')],
+  ])('%s でも応答は 202 のまま。エラーはログに出す', async (_name, failure) => {
     vi.mocked(PasswordResetUseCase.createPasswordReset).mockRejectedValue(failure)
     const res = await send('POST', path, { json: { email: 'taro@example.com' } })
-    await settleBackground()
+    // `waitUntil` に渡した仕事そのものは失敗しない。
+    await expect(settleBackground()).resolves.toBeUndefined()
     expect(res.status).toBe(202)
     await expect(res.text()).resolves.toBe('')
-    expect(console.error).toHaveBeenCalledExactlyOnceWith(message, cause)
+    expect(console.error).toHaveBeenCalledExactlyOnceWith('メールを送れませんでした', failure)
   })
 
   test('形式の違うアドレス: 422 の problem を返し、usecase は呼ばない', async () => {

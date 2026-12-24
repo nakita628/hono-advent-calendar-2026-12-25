@@ -45,10 +45,7 @@ export const createGoogleAuthorization = Effect.fn('createGoogleAuthorization')(
   const verifier = crypto.getRandomValues(new Uint8Array(32)).toHex()
   // ハッシュは 16 進で返る。`sha256` が null を返すのは Web Crypto API が無い環境だけで、
   // Workers では起こらない。起きたら、リクエストの失敗ではなくランタイムの欠陥。
-  const digest = yield* Effect.promise(() => sha256(verifier))
-  if (digest === null) {
-    return yield* Effect.die('この環境では SHA-256 を使えません')
-  }
+  const digest = yield* Effect.promise(async () => z.string().parse(await sha256(verifier)))
   const query = new URLSearchParams({
     client_id: env.GOOGLE_CLIENT_ID,
     redirect_uri: input.redirectUri,

@@ -1,4 +1,4 @@
-import { and, eq, gt, lte } from 'drizzle-orm'
+import { and, eq, gt } from 'drizzle-orm'
 import { Effect } from 'effect'
 import { sha256 } from 'hono/utils/crypto'
 import * as z from 'zod'
@@ -28,14 +28,14 @@ const CreateUserTmpInput = z
  * 仮登録のユーザーを登録する。これからリンクをメールで送るアドレス。リンクに入れるトークンを返す。
  *
  * `users` にはまだ何も書かない。1 つのアドレスが複数の行を持てる（メールごとに 1 行）。送った
- * リンクはどれも期限まで使えるので、もう一度頼んでも、先に届いたメールのリンクは使えるまま。その
- * アドレスの期限切れの行は、同じトランザクション（D1 の batch）で削除する。
+ * リンクはどれも期限まで使えるので、もう一度頼んでも、先に届いたメールのリンクは使えるまま。
+ * 期限の切れた行は、日次の処理（`deleteStaleRows`）が消す。
  *
  * ```mermaid
  * erDiagram
  *   user_tmp {
  *     string id PK "新しい cuid2"
- *     string email "email（このアドレスの期限切れの行は削除）"
+ *     string email "email"
  *     string tokenHash UK "新しいトークンの SHA-256"
  *     datetime expiresAt "expiresAt"
  *     datetime createdAt "now"
@@ -53,23 +53,15 @@ export const createUserTmp = Effect.fn('createUserTmp')(function* (
   const token = crypto.getRandomValues(new Uint8Array(32)).toHex()
   // `sha256` が null を返すのは Web Crypto API が無い環境だけで、Workers では起こらない。起きたら、
   // リクエストの失敗ではなくランタイムの欠陥。
-  const tokenHash = yield* Effect.promise(() => sha256(token))
-  if (tokenHash === null) {
-    return yield* Effect.die('この環境では SHA-256 を使えません')
-  }
+  const tokenHash = yield* Effect.promise(async () => z.string().parse(await sha256(token)))
   yield* Effect.tryPromise({
     try: () =>
-      db.batch([
-        db
-          .delete(userTmp)
-          .where(and(eq(userTmp.email, input.email), lte(userTmp.expiresAt, input.now))),
-        db.insert(userTmp).values({
-          email: input.email,
-          tokenHash,
-          expiresAt: input.expiresAt,
-          createdAt: input.now,
-        }),
-      ]),
+      db.insert(userTmp).values({
+        email: input.email,
+        tokenHash,
+        expiresAt: input.expiresAt,
+        createdAt: input.now,
+      }),
     catch: (cause) => new DatabaseError({ cause }),
   })
   return { token } as const
@@ -111,10 +103,7 @@ const ReadUserTmpInput = z
 export const readUserTmp = Effect.fn('readUserTmp')(function* (
   input: z.infer<typeof ReadUserTmpInput>,
 ) {
-  const tokenHash = yield* Effect.promise(() => sha256(input.token))
-  if (tokenHash === null) {
-    return yield* Effect.die('この環境では SHA-256 を使えません')
-  }
+  const tokenHash = yield* Effect.promise(async () => z.string().parse(await sha256(input.token)))
   const rows = yield* Effect.tryPromise({
     try: () =>
       db

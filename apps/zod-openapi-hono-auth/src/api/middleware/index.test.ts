@@ -21,12 +21,36 @@ const user = {
   email: 'taro@example.com',
   totpEnabled: false,
 }
-const refreshed = { userId: user.id, accessToken: 'new-access', refreshToken: 'new-refresh' }
+const refreshed = {
+  userId: user.id,
+  deviceId: 'rf9a2b3c4d5e6f7g8h9i0j1k',
+  accessToken: 'new-access',
+  refreshToken: 'new-refresh',
+}
 
 beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.mocked(UseCase.readMe).mockResolvedValue(user)
+})
+
+describe('clientInfo ミドルウェア', () => {
+  const json = { email: 'taro@example.com', password: 'correct-horse' }
+
+  test.each([
+    ['そのまま渡す', 'Mozilla/5.0', 'Mozilla/5.0'],
+    ['長いものは、先頭の 512 文字にする', 'a'.repeat(513), 'a'.repeat(512)],
+  ])('User-Agent を handler に渡す: %s', async (_name, header, userAgent) => {
+    await send('POST', '/api/session', { json, headers: { 'User-Agent': header } })
+    expect(UseCase.createSession).toHaveBeenCalledExactlyOnceWith({ ...json, userAgent })
+  })
+
+  test('User-Agent が無くても、リクエストは断らない', async () => {
+    await send('POST', '/api/session', { json })
+    expect(vi.mocked(UseCase.createSession).mock.calls).toStrictEqual([
+      [{ ...json, userAgent: undefined }],
+    ])
+  })
 })
 
 describe('auth ミドルウェア', () => {
@@ -58,7 +82,10 @@ describe('auth ミドルウェア', () => {
     expect(res.status).toBe(401)
     expect(res.headers.getSetCookie()).toStrictEqual(DELETED_SESSION_COOKIES)
     await expect(res.json()).resolves.toStrictEqual(unauthorizedProblem('/api/me'))
-    expect(console.warn).toHaveBeenCalledExactlyOnceWith('不正なアクセストークン')
+    expect(console.warn).toHaveBeenCalledExactlyOnceWith(
+      '不正なアクセストークン',
+      new InvalidTokenError({ reason: 'invalid' }),
+    )
   })
 
   test('期限切れのアクセストークンは普通に起きる: 警告無しで 401', async () => {
@@ -81,6 +108,16 @@ describe('auth ミドルウェア', () => {
       refreshToken: 'refresh-token',
     })
     expect(UseCase.readMe).toHaveBeenCalledExactlyOnceWith({ userId: user.id })
+  })
+
+  test('ログインを続けたときも、handler はどの端末かを知っている', async () => {
+    vi.mocked(UseCase.refreshSession).mockResolvedValue(refreshed)
+    vi.mocked(UseCase.readDevices).mockResolvedValue([])
+    await send('GET', '/api/me/devices', { cookies: { '__Host-refresh_token': 'refresh-token' } })
+    expect(UseCase.readDevices).toHaveBeenCalledExactlyOnceWith({
+      userId: refreshed.userId,
+      deviceId: refreshed.deviceId,
+    })
   })
 
   test('期限切れのアクセストークンとリフレッシュトークン: 画面は期限切れに気づかない', async () => {
@@ -122,15 +159,12 @@ describe('auth ミドルウェア', () => {
     expect(UseCase.readMe).not.toHaveBeenCalled()
   })
 
-  test('トークンが原因でない検証のエラー: 500 の problem を返し、リフレッシュトークンは試さない', async () => {
+  test('トークンが原因でない検証のエラー: 通らないトークンとして扱い、エラーをログに出す', async () => {
     const failure = new TypeError('a bug')
     vi.spyOn(JwtService, 'verifyAccessToken').mockRejectedValue(failure)
-    const res = await send('GET', '/api/me', {
-      cookies: { '__Host-access_token': 'any', '__Host-refresh_token': 'refresh-token' },
-    })
-    expect(res.status).toBe(500)
-    expect(console.error).toHaveBeenCalledExactlyOnceWith('想定外のエラー', failure)
-    expect(UseCase.refreshSession).not.toHaveBeenCalled()
+    const res = await send('GET', '/api/me', { cookies: { '__Host-access_token': 'any' } })
+    expect(res.status).toBe(401)
+    expect(console.warn).toHaveBeenCalledExactlyOnceWith('不正なアクセストークン', failure)
   })
 
   test.each([
@@ -159,6 +193,9 @@ describe('auth ミドルウェア', () => {
   test.each([
     ['GET', '/api/me'],
     ['DELETE', '/api/me'],
+    ['GET', '/api/me/devices'],
+    ['DELETE', '/api/me/devices'],
+    ['DELETE', '/api/me/devices/rf9a2b3c4d5e6f7g8h9i0j1k'],
     ['POST', '/api/me/totp'],
     ['PUT', '/api/me/totp'],
     ['DELETE', '/api/me/totp'],

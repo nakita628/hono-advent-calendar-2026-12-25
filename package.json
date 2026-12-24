@@ -5,6 +5,8 @@
   "scripts": {
     "build": "pnpm -r --if-present build",
     "check": "pnpm -r --if-present check",
+    "docs:generate": "typedoc",
+    "e2e": "pnpm --filter e2e coverage",
     "takibi": "pnpm -r --if-present takibi"
   },
   "devEngines": {
@@ -13,5 +15,9 @@
       "version": "^11.7.0",
       "onFail": "download"
     }
+  },
+  "devDependencies": {
+    "typedoc": "^0.28.20",
+    "typedoc-plugin-mermaid": "^1.12.0"
   }
 }

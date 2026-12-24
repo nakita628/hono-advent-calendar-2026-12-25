@@ -256,6 +256,7 @@ const rules: NonNullable<OxlintConfig['rules']> = {
   // 目的: デバッグ用の console.log を残さない。ログは Effect.log を使う。
   // NG:   console.log(user)
   // OK:   Effect.logError('database error', error.cause)
+  // 例外: handler では使ってよい（下の overrides）。
   'no-console': 'error',
 
   // 目的: parseInt の基数を省略して '08' などの解釈がずれるのを防ぐ。
@@ -719,7 +720,6 @@ const rules: NonNullable<OxlintConfig['rules']> = {
 
   // 目的: テストは describe の中に書く。対象（関数名など）ごとにまとまり、結果の一覧でも何のテストか分かる。
   //       beforeEach などのフックも describe の中に置く。
-  //       E2E（Playwright）は custom/e2e-test-in-describe が同じことを見る。
   // NG:   test('1 ページに満たないときは null を返す', …)  // ファイルの直下
   // OK:   describe('makeNextCursor', () => { test('1 ページに満たないときは null を返す', …) })
   'vitest/require-top-level-describe': 'error',
@@ -1099,8 +1099,6 @@ const baseIgnore = [
   '**/.cloudflare/**',
   '**/.tanstack/**',
   '**/*.gen.ts',
-  'test-results/**',
-  'playwright-report/**',
   '**/migrations/**',
 ] as const
 
@@ -1471,6 +1469,9 @@ export function preset(options: PresetOptions = {}) {
       {
         files: [`${backend}/handlers/**`],
         rules: {
+          // 目的: handler ではログを出してよい。失敗を応答に変える場所なので、原因はここで残す。
+          // OK:   console.error('データベースエラー', failure.cause)
+          'no-console': 'off',
           // 目的: handler が呼ぶ usecase は 1 つまで。1 リクエスト = usecase 1 つ。
           // NG:   UserUseCase.readUser(...) と PostUseCase.readPosts(...) を 1 つの handler で呼ぶ
           // OK:   組み合わせは 1 つの usecase の中に書き、handler はその結果を HTTP に写すだけ
@@ -1551,14 +1552,6 @@ export function preset(options: PresetOptions = {}) {
       {
         files: [`${backend}/services/**`],
         rules: { 'custom/service-db-in-try': 'error' },
-      },
-      // 目的: E2E（Playwright）のテストとフックも test.describe の中に書く。
-      //       unit は vitest/require-top-level-describe が見るが、Playwright の test.describe は認識しない。
-      // NG:   test('壊れた本文は 422 になる', …)  // ファイルの直下
-      // OK:   test.describe('入力の検証', () => { test('壊れた本文は 422 になる', …) })
-      {
-        files: ['e2e/**/*.spec.ts'],
-        rules: { 'custom/e2e-test-in-describe': 'error' },
       },
       // 目的: Workers には process.env がないので、process を使わせない。
       // NG:   const secret = process.env.JWT_SECRET

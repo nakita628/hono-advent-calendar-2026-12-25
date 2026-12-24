@@ -1,0 +1,5 @@
+# カバレッジを数えるビルドと、その結果
+.output
+# Playwright の結果
+test-results
+playwright-report

@@ -258,17 +258,14 @@ const CreateTotpInput = z
 export const createTotp = Effect.fn('createTotp')(function* (
   input: z.infer<typeof CreateTotpInput>,
 ) {
-  const codeHashes = yield* Effect.promise(() =>
-    Promise.all(input.recoveryCodes.map((code) => sha256(code))),
-  )
-  const recoveryCodes = codeHashes.flatMap((codeHash) =>
-    codeHash === null ? [] : [{ userId: input.userId, codeHash, createdAt: input.now }],
-  )
   // `sha256` が null を返すのは Web Crypto API が無い環境だけで、Workers では起こらない。起きたら、
   // リクエストの失敗ではなくランタイムの欠陥。
-  if (recoveryCodes.length !== input.recoveryCodes.length) {
-    return yield* Effect.die('この環境では SHA-256 を使えません')
-  }
+  const codeHashes = yield* Effect.promise(async () =>
+    z
+      .array(z.string())
+      .readonly()
+      .parse(await Promise.all(input.recoveryCodes.map((code) => sha256(code)))),
+  )
   yield* Effect.tryPromise({
     try: () =>
       db.batch([
@@ -281,7 +278,13 @@ export const createTotp = Effect.fn('createTotp')(function* (
         db
           .insert(userTotpUse)
           .values({ userId: input.userId, counter: input.counter, createdAt: input.now }),
-        db.insert(userTotpRecoveryCode).values(recoveryCodes),
+        db
+          .insert(userTotpRecoveryCode)
+          .values(
+            codeHashes.map(
+              (codeHash) => ({ userId: input.userId, codeHash, createdAt: input.now }) as const,
+            ),
+          ),
       ]),
     catch: (cause) =>
       cause instanceof Error && cause.message.includes('UNIQUE constraint failed')
@@ -586,10 +589,7 @@ const DeleteRecoveryCodeInput = z
 export const deleteRecoveryCode = Effect.fn('deleteRecoveryCode')(function* (
   input: z.infer<typeof DeleteRecoveryCodeInput>,
 ) {
-  const codeHash = yield* Effect.promise(() => sha256(input.code))
-  if (codeHash === null) {
-    return yield* Effect.die('この環境では SHA-256 を使えません')
-  }
+  const codeHash = yield* Effect.promise(async () => z.string().parse(await sha256(input.code)))
   const rows = yield* Effect.tryPromise({
     try: () =>
       db

@@ -1,6 +1,7 @@
 import * as stylex from '@stylexjs/stylex'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
+import { DetailedError } from 'hono/client'
 import { useForm } from 'react-hook-form'
 
 import { Alert } from '@/components/alert'
@@ -46,6 +47,7 @@ export function LoginForm() {
       },
     },
   })
+  const status: unknown = login.error instanceof DetailedError ? login.error.statusCode : undefined
 
   return (
     <form
@@ -74,7 +76,11 @@ export function LoginForm() {
         autoComplete="current-password"
       />
       {login.isError && (
-        <Alert>ログインできませんでした。メールアドレスとパスワードを確認してください。</Alert>
+        <Alert>
+          {status === 429
+            ? 'ログインの試行が多すぎます。1 分ほど待ってからやり直してください。'
+            : 'ログインできませんでした。メールアドレスとパスワードを確認してください。'}
+        </Alert>
       )}
       <Button type="submit" disabled={login.isPending}>
         ログイン

@@ -8,9 +8,15 @@ import {
 } from '@/api/constants'
 import * as PasswordDomain from '@/api/domain'
 import * as RefreshTokenDomain from '@/api/domain'
-import { invalidCredentials, invalidToken, refreshTokenReused } from '@/api/errors'
+import {
+  invalidCredentials,
+  invalidToken,
+  refreshTokenReused,
+  tooManyLoginAttempts,
+} from '@/api/errors'
 import * as JwtService from '@/api/services'
 import * as PasswordService from '@/api/services'
+import * as RateLimitService from '@/api/services'
 import * as RefreshTokenService from '@/api/services'
 import * as UserService from '@/api/services'
 
@@ -31,6 +37,11 @@ const CreateSessionInput = z
       description: 'ログインで入力された平文のパスワード',
       example: 'correct horse battery staple',
     }),
+    userAgent: z.string().optional().meta({
+      description: 'ログインに使ったブラウザの User-Agent。送ってこなければ undefined',
+      example:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
+    }),
   })
   .readonly()
   .meta({ description: 'メールアドレスとパスワードでログインするための入力' })
@@ -43,6 +54,10 @@ const CreateSessionInput = z
  * どちらの場合も呼び、ハッシュが無いときも本物の照合と同じ時間を使う。メッセージからも
  * 応答時間からも、アドレスが登録されているかどうかは分からない。
  *
+ * パスワードを確かめる前に、試行をアドレスごとに数える。総当たりを止めるためで、多すぎる試行は、
+ * 正しいパスワードでも受け付けない。GitHub や Google でのログインと、パスワードの再設定は止まらない
+ * ので、誰かに試行を繰り返されても、持ち主が締め出されたままにはならない。
+ *
  * ログインの先は、読んだユーザーと照合の結果から、domain（`readPasswordLoginDecision`）が判断する。
  * `user` を持つのは `logIn` だけで、ログインのトークンはそのユーザーに対して発行する。
  * `askSecondFactor` が持つのは `userId` だけ。それに対して署名するのは 2 段階目のトークンで、
@@ -51,12 +66,18 @@ const CreateSessionInput = z
  * ```mermaid
  * sequenceDiagram
  *   participant U as createSession
+ *   participant X as RateLimitService
  *   participant S as UserService（D1）
  *   participant P as PasswordService
  *   participant L as PasswordDomain
  *   participant D as RefreshTokenDomain
  *   participant R as RefreshTokenService（D1）
  *   participant J as JwtService
+ *   U->>X: countLoginAttempt
+ *   opt 試行が多すぎる
+ *     X-->>U: false
+ *     U-->>U: TooManyLoginAttempts
+ *   end
  *   U->>S: readLoginByEmail
  *   S-->>U: user と hashedPassword（未登録のアドレス、退会したユーザー、パスワードのログインが無ければ undefined）
  *   U->>P: verifyPassword
@@ -83,13 +104,19 @@ const CreateSessionInput = z
  *
  * @param input.email - メールアドレス（前後の空白を除き、小文字にしたもの）
  * @param input.password - ログインで入力された平文のパスワード
+ * @param input.userAgent - ログインに使ったブラウザの User-Agent。送ってこなければ undefined
  * @returns `session`（`user`（`id` / `name` / `email` / `totpEnabled`）、`accessToken`、
  * `refreshToken` を持つ）か、`secondFactor`（2 段階目の種類 `secondFactor` と
  * `secondFactorToken` を持つ）。アドレスまたはパスワードが違えば InvalidCredentials、
- * それ以外の失敗は DatabaseError
+ * 試行が多すぎれば TooManyLoginAttempts、それ以外の失敗は DatabaseError
  */
 export const createSession = (input: z.infer<typeof CreateSessionInput>) =>
   safeTry(async function* () {
+    const allowed = await RateLimitService.countLoginAttempt({ email: input.email })
+    if (!allowed) {
+      // 数えるのは 1 分ごと（cloudflare.config.ts の LOGIN_RATE_LIMITER）。
+      return err(tooManyLoginAttempts({ retryAfter: 60 }))
+    }
     const login = yield* UserService.readLoginByEmail({ email: input.email })
     const matches = await PasswordService.verifyPassword({
       password: input.password,
@@ -114,11 +141,15 @@ export const createSession = (input: z.infer<typeof CreateSessionInput>) =>
     })
     const family = yield* RefreshTokenService.createRefreshTokenFamily({
       userId: user.id,
+      userAgent: input.userAgent,
       now,
       familyExpiresAt: expiry.familyExpiresAt,
       expiresAt: expiry.expiresAt,
     })
-    const accessToken = await JwtService.signAccessToken({ userId: user.id })
+    const accessToken = await JwtService.signAccessToken({
+      userId: user.id,
+      deviceId: family.familyId,
+    })
     const refreshToken = await JwtService.signRefreshToken({
       userId: user.id,
       familyId: family.familyId,
@@ -184,9 +215,9 @@ const RefreshSessionInput = z
  * ```
  *
  * @param input.refreshToken - リフレッシュトークンの Cookie の値
- * @returns `userId`（`UserId` のブランド付き）、`accessToken`、`refreshToken`。トークンでログインを
- * 続けられなければ InvalidToken、置き換え済みのトークンがまた提示されたら
- * RefreshTokenReused、それ以外の失敗は DatabaseError
+ * @returns `userId`（`UserId` のブランド付き）、`deviceId`（この端末の ID。`DeviceId` のブランド付き）、
+ * `accessToken`、`refreshToken`。トークンでログインを続けられなければ InvalidToken、置き換え済みの
+ * トークンがまた提示されたら RefreshTokenReused、それ以外の失敗は DatabaseError
  */
 export const refreshSession = (input: z.infer<typeof RefreshSessionInput>) =>
   safeTry(async function* () {
@@ -202,7 +233,10 @@ export const refreshSession = (input: z.infer<typeof RefreshSessionInput>) =>
       state,
     })
     if (decision.type === 'reuse') {
-      yield* RefreshTokenService.deleteRefreshTokenFamily({ familyId: claims.familyId })
+      yield* RefreshTokenService.deleteRefreshTokenFamily({
+        userId: claims.userId,
+        familyId: claims.familyId,
+      })
       // 呼び出し側が何が起きたかをログに出せるように、エラーにはユーザーとログインの ID を入れる。
       return err(refreshTokenReused({ userId: claims.userId, familyId: claims.familyId }))
     }
@@ -215,7 +249,10 @@ export const refreshSession = (input: z.infer<typeof RefreshSessionInput>) =>
     if (decision.type === 'grace') {
       // 同時に送られたリクエストは同じトークンを持っている。どれにも後継のトークンを返し、もう一度
       // ローテーションはしない。
-      const accessToken = await JwtService.signAccessToken({ userId: claims.userId })
+      const accessToken = await JwtService.signAccessToken({
+        userId: claims.userId,
+        deviceId: claims.familyId,
+      })
       const refreshToken = await JwtService.signRefreshToken({
         userId: claims.userId,
         familyId: claims.familyId,
@@ -223,7 +260,12 @@ export const refreshSession = (input: z.infer<typeof RefreshSessionInput>) =>
         issuedAt: decision.next.createdAt,
         expiresAt: decision.next.expiresAt,
       })
-      return ok({ userId: claims.userId, accessToken, refreshToken } as const)
+      return ok({
+        userId: claims.userId,
+        deviceId: claims.familyId,
+        accessToken,
+        refreshToken,
+      } as const)
     }
     const rotated = await RefreshTokenService.createRotatedRefreshToken({
       familyId: claims.familyId,
@@ -242,7 +284,10 @@ export const refreshSession = (input: z.infer<typeof RefreshSessionInput>) =>
     if (next === undefined) {
       return err(invalidToken({ reason: 'invalid' }))
     }
-    const accessToken = await JwtService.signAccessToken({ userId: claims.userId })
+    const accessToken = await JwtService.signAccessToken({
+      userId: claims.userId,
+      deviceId: claims.familyId,
+    })
     const refreshToken = await JwtService.signRefreshToken({
       userId: claims.userId,
       familyId: claims.familyId,
@@ -250,7 +295,12 @@ export const refreshSession = (input: z.infer<typeof RefreshSessionInput>) =>
       issuedAt: next.createdAt,
       expiresAt: next.expiresAt,
     })
-    return ok({ userId: claims.userId, accessToken, refreshToken } as const)
+    return ok({
+      userId: claims.userId,
+      deviceId: claims.familyId,
+      accessToken,
+      refreshToken,
+    } as const)
   })
 
 const DeleteSessionInput = z
@@ -280,7 +330,7 @@ const DeleteSessionInput = z
  *   alt リフレッシュトークンがある
  *     U->>J: verifyRefreshToken
  *     alt 検証を通る
- *       J-->>U: familyId
+ *       J-->>U: userId, familyId
  *       U->>R: deleteRefreshTokenFamily
  *     else 通らない
  *       J-->>U: InvalidToken（終わらせるものが無い）
@@ -297,7 +347,10 @@ export const deleteSession = (input: z.infer<typeof DeleteSessionInput>) =>
       // 検証を通らないトークンはどのログインも指さないので、終わらせるものが無い。
       const claims = await JwtService.verifyRefreshToken({ token: input.refreshToken })
       if (claims.isOk()) {
-        yield* RefreshTokenService.deleteRefreshTokenFamily({ familyId: claims.value.familyId })
+        yield* RefreshTokenService.deleteRefreshTokenFamily({
+          userId: claims.value.userId,
+          familyId: claims.value.familyId,
+        })
       }
     }
     return ok()

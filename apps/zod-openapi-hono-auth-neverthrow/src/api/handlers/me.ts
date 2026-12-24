@@ -4,13 +4,17 @@ import { deleteCookie } from 'hono/cookie'
 import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from '@/api/constants'
 import type { Env } from '@/api/lib'
 import type {
+  deleteMeDevicesIdRoute,
+  deleteMeDevicesRoute,
   deleteMeRoute,
   deleteMeTotpRoute,
+  getMeDevicesRoute,
   getMeRoute,
   postMeTotpRoute,
   putMeTotpRoute,
 } from '@/api/routes'
-import { RecoveryCodesSchema, TotpSetupSchema, UserSchema } from '@/api/routes'
+import { DeviceListSchema, RecoveryCodesSchema, TotpSetupSchema, UserSchema } from '@/api/routes'
+import * as DeviceUseCase from '@/api/usecases'
 import * as SecondFactorUseCase from '@/api/usecases'
 import * as UserUseCase from '@/api/usecases'
 
@@ -62,7 +66,6 @@ export const getMeRouteHandler: RouteHandler<typeof getMeRoute, Env> = (c) =>
             { 'Content-Type': 'application/problem+json' },
           )
         case 'DatabaseError':
-          // oxlint-disable-next-line no-console
           console.error('データベースエラー', error.cause)
           return c.json(
             {
@@ -110,7 +113,6 @@ export const deleteMeRouteHandler: RouteHandler<typeof deleteMeRoute, Env> = (c)
       return c.body(null, 204)
     },
     (error) => {
-      // oxlint-disable-next-line no-console
       console.error('データベースエラー', error.cause)
       return c.json(
         {
@@ -125,6 +127,134 @@ export const deleteMeRouteHandler: RouteHandler<typeof deleteMeRoute, Env> = (c)
       )
     },
   )
+
+/**
+ * GET /api/me/devices: ログイン中の端末の一覧を返す。
+ *
+ * 最後に使った順に並ぶ。この端末は `current` が true になる。
+ *
+ * ```mermaid
+ * sequenceDiagram
+ *   participant C as ブラウザ
+ *   participant M as auth ミドルウェア
+ *   participant H as getMeDevicesRouteHandler
+ *   participant U as DeviceUseCase
+ *   C->>M: GET /api/me/devices（Cookie: __Host-access_token）
+ *   M->>H: userId, deviceId
+ *   H->>U: readDevices
+ *   alt 読めた
+ *     U-->>H: 端末の配列
+ *     H-->>C: 200 端末の配列
+ *   else データベースの失敗
+ *     U-->>H: DatabaseError
+ *     H-->>C: 500 problem
+ *   end
+ * ```
+ */
+export const getMeDevicesRouteHandler: RouteHandler<typeof getMeDevicesRoute, Env> = (c) =>
+  DeviceUseCase.readDevices({ userId: c.var.userId, deviceId: c.var.deviceId }).match(
+    (devices) => c.json(DeviceListSchema.parse(devices), 200, { 'Cache-Control': 'no-store' }),
+    (error) => {
+      console.error('データベースエラー', error.cause)
+      return c.json(
+        {
+          type: '/problems/internal-server-error',
+          title: 'Internal Server Error',
+          status: 500,
+          detail: '予期しないエラーが発生しました。',
+          instance: c.req.path,
+        } as const,
+        500,
+        { 'Content-Type': 'application/problem+json' },
+      )
+    },
+  )
+
+/**
+ * DELETE /api/me/devices: この端末を除く、すべての端末をログアウトさせる。
+ *
+ * ```mermaid
+ * sequenceDiagram
+ *   participant C as ブラウザ
+ *   participant M as auth ミドルウェア
+ *   participant H as deleteMeDevicesRouteHandler
+ *   participant U as DeviceUseCase
+ *   C->>M: DELETE /api/me/devices（Cookie: __Host-access_token）
+ *   M->>H: userId, deviceId
+ *   H->>U: deleteOtherDevices
+ *   alt ログアウトさせた（ほかに端末が無いときも）
+ *     U-->>H: 完了
+ *     H-->>C: 204
+ *   else データベースの失敗
+ *     U-->>H: DatabaseError
+ *     H-->>C: 500 problem
+ *   end
+ * ```
+ */
+export const deleteMeDevicesRouteHandler: RouteHandler<typeof deleteMeDevicesRoute, Env> = (c) =>
+  DeviceUseCase.deleteOtherDevices({ userId: c.var.userId, deviceId: c.var.deviceId }).match(
+    () => c.body(null, 204),
+    (error) => {
+      console.error('データベースエラー', error.cause)
+      return c.json(
+        {
+          type: '/problems/internal-server-error',
+          title: 'Internal Server Error',
+          status: 500,
+          detail: '予期しないエラーが発生しました。',
+          instance: c.req.path,
+        } as const,
+        500,
+        { 'Content-Type': 'application/problem+json' },
+      )
+    },
+  )
+
+/**
+ * DELETE /api/me/devices/{id}: 選んだ端末をログアウトさせる。
+ *
+ * ほかの人の端末や、もう無い端末の ID でも同じ応答で、何も起きない。
+ *
+ * ```mermaid
+ * sequenceDiagram
+ *   participant C as ブラウザ
+ *   participant M as auth ミドルウェア
+ *   participant H as deleteMeDevicesIdRouteHandler
+ *   participant U as DeviceUseCase
+ *   C->>M: DELETE /api/me/devices/{id}（Cookie: __Host-access_token）
+ *   M->>H: userId
+ *   H->>U: deleteDevice
+ *   alt ログアウトさせた
+ *     U-->>H: 完了
+ *     H-->>C: 204
+ *   else データベースの失敗
+ *     U-->>H: DatabaseError
+ *     H-->>C: 500 problem
+ *   end
+ * ```
+ */
+export const deleteMeDevicesIdRouteHandler: RouteHandler<typeof deleteMeDevicesIdRoute, Env> = (
+  c,
+) => {
+  const data = c.req.valid('param')
+  return DeviceUseCase.deleteDevice({ userId: c.var.userId, deviceId: data.id }).match(
+    () => c.body(null, 204),
+    (error) => {
+      console.error('データベースエラー', error.cause)
+      return c.json(
+        {
+          type: '/problems/internal-server-error',
+          title: 'Internal Server Error',
+          status: 500,
+          detail: '予期しないエラーが発生しました。',
+          instance: c.req.path,
+        } as const,
+        500,
+        { 'Content-Type': 'application/problem+json' },
+      )
+    },
+  )
+}
 
 /**
  * POST /api/me/totp: 2 段階認証の設定を始める。
@@ -189,7 +319,6 @@ export const postMeTotpRouteHandler: RouteHandler<typeof postMeTotpRoute, Env> =
             { 'Content-Type': 'application/problem+json' },
           )
         case 'DatabaseError':
-          // oxlint-disable-next-line no-console
           console.error('データベースエラー', error.cause)
           return c.json(
             {
@@ -281,7 +410,6 @@ export const putMeTotpRouteHandler: RouteHandler<typeof putMeTotpRoute, Env> = (
             { 'Content-Type': 'application/problem+json' },
           )
         case 'DatabaseError':
-          // oxlint-disable-next-line no-console
           console.error('データベースエラー', error.cause)
           return c.json(
             {
@@ -382,7 +510,6 @@ export const deleteMeTotpRouteHandler: RouteHandler<typeof deleteMeTotpRoute, En
             },
           )
         case 'DatabaseError':
-          // oxlint-disable-next-line no-console
           console.error('データベースエラー', error.cause)
           return c.json(
             {

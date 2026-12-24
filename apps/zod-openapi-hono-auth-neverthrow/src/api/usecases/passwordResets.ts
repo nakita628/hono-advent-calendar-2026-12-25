@@ -4,10 +4,11 @@ import * as z from 'zod'
 import { PASSWORD_RESET_MAX_AGE } from '@/api/constants'
 import * as MailDomain from '@/api/domain'
 import * as MailedLinkDomain from '@/api/domain'
-import { passwordResetLinkRejected } from '@/api/errors'
+import { passwordResetLinkRejected, tooManyMails } from '@/api/errors'
 import * as MailService from '@/api/services'
 import * as PasswordResetService from '@/api/services'
 import * as PasswordService from '@/api/services'
+import * as RateLimitService from '@/api/services'
 import * as UserService from '@/api/services'
 
 // `yield*` は `Result` の中身を取り出し、エラーならそこで usecase を終えて返す。失敗を見て次の手を
@@ -36,16 +37,21 @@ const CreatePasswordResetInput = z
  * メールで送る。
  *
  * それ以外のアドレスには何も送らない。知らないアドレス、退会したユーザーのアドレス、GitHub や
- * Google でだけログインするユーザーのアドレス（再設定するパスワードが無い）。頼んだ人には、どの
- * 場合も同じ応答が返る。
+ * Google でだけログインするユーザーのアドレス（再設定するパスワードが無い）。同じ宛先へ続けて
+ * 頼まれたときも、1 分間の回数を超えた分は送らない。頼んだ人には、どの場合も同じ応答が返る。
  *
  * ```mermaid
  * sequenceDiagram
  *   participant U as createPasswordReset
+ *   participant X as RateLimitService
  *   participant S as UserService（D1）
  *   participant R as PasswordResetService（D1）
  *   participant D as MailDomain
  *   participant M as MailService（Resend）
+ *   U->>X: countMail
+ *   opt 同じ宛先へ送りすぎ
+ *     X-->>U: false（何も送らない）
+ *   end
  *   U->>S: readLoginByEmail
  *   alt パスワードを持つ有効なユーザー
  *     S-->>U: user
@@ -61,10 +67,14 @@ const CreatePasswordResetInput = z
  *
  * @param input.email - アカウントのメールアドレス。前後の空白を除き、小文字にしたもの
  * @param input.origin - サイトの origin。メールのリンクの行き先
- * @returns なし。失敗すると DatabaseError か MailError
+ * @returns なし。同じ宛先へ送りすぎなら TooManyMails、ほかの失敗は DatabaseError か MailError
  */
 export const createPasswordReset = (input: z.infer<typeof CreatePasswordResetInput>) =>
   safeTry(async function* () {
+    const allowed = await RateLimitService.countMail({ email: input.email })
+    if (!allowed) {
+      return err(tooManyMails())
+    }
     const login = yield* UserService.readLoginByEmail({ email: input.email })
     if (login === undefined) {
       return ok()

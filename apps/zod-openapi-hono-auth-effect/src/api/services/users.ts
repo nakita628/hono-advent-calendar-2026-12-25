@@ -7,6 +7,7 @@ import { DatabaseError, UniqueConstraintError } from '@/api/errors'
 import { db } from '@/api/infra'
 import {
   userActive,
+  userDetail,
   userEmail,
   userLeave,
   userLoginGithub,
@@ -17,11 +18,11 @@ import {
   users,
   userTmp,
   userTotp,
-  userTotpFailure,
-  userTotpRecoveryCode,
-  userTotpTmp,
-  userTotpUse,
 } from '@/db'
+
+// 有効なユーザーを読む関数は、どれも `user_active` と `user_detail` を JOIN する。どちらも主キーが
+// ユーザー ID なので 1 対 1 で、退会したユーザーは `user_active` に行が無いので見つからない。
+// 親の `users` は読まない。
 
 const ReadUserByEmailInput = z
   .object({
@@ -79,26 +80,25 @@ const ReadLoginByEmailInput = z
 
 /**
  * メールアドレスから有効なユーザーとパスワードのハッシュを探す。GitHub や Google で登録した
- * ユーザーはパスワードの行が無いので見つからない。`user_active` との INNER JOIN で、退会した
- * ユーザーは除かれる。`user_totp` との LEFT JOIN で、2 段階認証が有効かどうかが分かる（行がある
- * ことが「有効」を表す）。
+ * ユーザーはパスワードの行が無いので見つからない。`user_totp` との LEFT JOIN で、2 段階認証が
+ * 有効かどうかが分かる（行があることが「有効」を表す）。
  *
  * ```mermaid
  * erDiagram
- *   users ||--o{ user_email : "userId"
- *   users ||--o| user_active : "userId"
- *   users ||--o| user_login_hashed_password : "userId"
- *   users ||--o| user_totp : "userId"
- *   users {
- *     string id PK "読む"
+ *   user_active ||--|| user_detail : "userId"
+ *   user_active ||--o{ user_email : "userId"
+ *   user_active ||--o| user_login_hashed_password : "userId"
+ *   user_active ||--o| user_totp : "userId"
+ *   user_active {
+ *     string userId PK "行が必要。読む"
+ *   }
+ *   user_detail {
+ *     string userId PK
  *     string name "読む"
  *   }
  *   user_email {
  *     string userId FK
  *     string email UK "= email"
- *   }
- *   user_active {
- *     string userId PK "行が必要"
  *   }
  *   user_login_hashed_password {
  *     string userId FK
@@ -110,12 +110,12 @@ const ReadLoginByEmailInput = z
  * ```
  *
  * ```sql
- * SELECT users.id, users.name, user_email.email, user_login_hashed_password.loginHashedPassword, user_totp.userId
+ * SELECT user_active.userId, user_detail.name, user_email.email, user_login_hashed_password.loginHashedPassword, user_totp.userId
  * FROM user_email
- * INNER JOIN users ON users.id = user_email.userId
- * INNER JOIN user_active ON user_active.userId = users.id
- * INNER JOIN user_login_hashed_password ON user_login_hashed_password.userId = users.id
- * LEFT JOIN user_totp ON user_totp.userId = users.id
+ * INNER JOIN user_active ON user_active.userId = user_email.userId
+ * INNER JOIN user_detail ON user_detail.userId = user_active.userId
+ * INNER JOIN user_login_hashed_password ON user_login_hashed_password.userId = user_active.userId
+ * LEFT JOIN user_totp ON user_totp.userId = user_active.userId
  * WHERE user_email.email = ?
  * LIMIT 1
  * ```
@@ -131,17 +131,17 @@ export const readLoginByEmail = Effect.fn('readLoginByEmail')(function* (
     try: () =>
       db
         .select({
-          id: users.id,
-          name: users.name,
+          id: userActive.userId,
+          name: userDetail.name,
           email: userEmail.email,
           hashedPassword: userLoginHashedPassword.loginHashedPassword,
           totpUserId: userTotp.userId,
         })
         .from(userEmail)
-        .innerJoin(users, eq(users.id, userEmail.userId))
-        .innerJoin(userActive, eq(userActive.userId, users.id))
-        .innerJoin(userLoginHashedPassword, eq(userLoginHashedPassword.userId, users.id))
-        .leftJoin(userTotp, eq(userTotp.userId, users.id))
+        .innerJoin(userActive, eq(userActive.userId, userEmail.userId))
+        .innerJoin(userDetail, eq(userDetail.userId, userActive.userId))
+        .innerJoin(userLoginHashedPassword, eq(userLoginHashedPassword.userId, userActive.userId))
+        .leftJoin(userTotp, eq(userTotp.userId, userActive.userId))
         .where(eq(userEmail.email, input.email))
         .limit(1),
     catch: (cause) => new DatabaseError({ cause }),
@@ -177,17 +177,21 @@ const CreateUserInput = z
 
 /**
  * パスワードログインのユーザーを登録して、登録を終える。仮登録のユーザー（`user_tmp`）が本登録に
- * なる。親の `users` に 1 行、状態・メールアドレス・認証情報の子テーブルに 1 行ずつ入れ、その
- * アドレスの仮登録の行をすべて削除する。どのリンクも、もう使えない。1 トランザクション（D1 の
+ * なる。親の `users` に 1 行、属性・状態・メールアドレス・認証情報の子テーブルに 1 行ずつ入れ、
+ * そのアドレスの仮登録の行をすべて削除する。どのリンクも、もう使えない。1 トランザクション（D1 の
  * batch）。`id` はここで発行する cuid2。
  *
  * ```mermaid
  * erDiagram
+ *   users ||--o| user_detail : "userId"
  *   users ||--o| user_active : "userId"
  *   users ||--o{ user_email : "userId"
  *   users ||--o| user_login_hashed_password : "userId"
  *   users {
  *     string id PK "新しい cuid2"
+ *   }
+ *   user_detail {
+ *     string userId PK "新しいユーザー"
  *     string name "name"
  *   }
  *   user_active {
@@ -219,7 +223,8 @@ export const createUser = Effect.fn('createUser')(function* (
   yield* Effect.tryPromise({
     try: () =>
       db.batch([
-        db.insert(users).values({ id, name: input.name }),
+        db.insert(users).values({ id }),
+        db.insert(userDetail).values({ userId: id, name: input.name }),
         db.insert(userActive).values({ userId: id }),
         db.insert(userEmail).values({ userId: id, email: input.email }),
         db
@@ -247,21 +252,20 @@ const ReadUserByIdInput = z
 
 /**
  * ユーザー ID（トークンの `sub`、またはパスワード再設定の持ち主）から有効なユーザーを探す。
- * `user_active` との INNER JOIN で退会したユーザーは除かれるので、持ち主が退会すると
- * アクセストークンはすぐに使えなくなる。`user_totp` との LEFT JOIN で、2 段階認証が有効かどうかが
- * 分かる。
+ * 退会したユーザーは見つからないので、持ち主が退会するとアクセストークンはすぐに使えなくなる。
+ * `user_totp` との LEFT JOIN で、2 段階認証が有効かどうかが分かる。
  *
  * ```mermaid
  * erDiagram
- *   users ||--o| user_active : "userId"
- *   users ||--o{ user_email : "userId"
- *   users ||--o| user_totp : "userId"
- *   users {
- *     string id PK "= userId"
- *     string name "読む"
- *   }
+ *   user_active ||--|| user_detail : "userId"
+ *   user_active ||--o{ user_email : "userId"
+ *   user_active ||--o| user_totp : "userId"
  *   user_active {
- *     string userId PK "行が必要"
+ *     string userId PK "= userId。行が必要"
+ *   }
+ *   user_detail {
+ *     string userId PK
+ *     string name "読む"
  *   }
  *   user_email {
  *     string userId FK
@@ -273,12 +277,12 @@ const ReadUserByIdInput = z
  * ```
  *
  * ```sql
- * SELECT users.id, users.name, user_email.email, user_totp.userId
- * FROM users
- * INNER JOIN user_active ON user_active.userId = users.id
- * INNER JOIN user_email ON user_email.userId = users.id
- * LEFT JOIN user_totp ON user_totp.userId = users.id
- * WHERE users.id = ?
+ * SELECT user_active.userId, user_detail.name, user_email.email, user_totp.userId
+ * FROM user_active
+ * INNER JOIN user_detail ON user_detail.userId = user_active.userId
+ * INNER JOIN user_email ON user_email.userId = user_active.userId
+ * LEFT JOIN user_totp ON user_totp.userId = user_active.userId
+ * WHERE user_active.userId = ?
  * LIMIT 1
  * ```
  *
@@ -293,16 +297,16 @@ export const readUserById = Effect.fn('readUserById')(function* (
     try: () =>
       db
         .select({
-          id: users.id,
-          name: users.name,
+          id: userActive.userId,
+          name: userDetail.name,
           email: userEmail.email,
           totpUserId: userTotp.userId,
         })
-        .from(users)
-        .innerJoin(userActive, eq(userActive.userId, users.id))
-        .innerJoin(userEmail, eq(userEmail.userId, users.id))
-        .leftJoin(userTotp, eq(userTotp.userId, users.id))
-        .where(eq(users.id, input.userId))
+        .from(userActive)
+        .innerJoin(userDetail, eq(userDetail.userId, userActive.userId))
+        .innerJoin(userEmail, eq(userEmail.userId, userActive.userId))
+        .leftJoin(userTotp, eq(userTotp.userId, userActive.userId))
+        .where(eq(userActive.userId, input.userId))
         .limit(1),
     catch: (cause) => new DatabaseError({ cause }),
   })
@@ -329,25 +333,25 @@ const ReadUserByGithubIdInput = z
   .meta({ description: 'GitHub のユーザー ID からユーザーを探すための入力' })
 
 /**
- * GitHub のユーザー ID から有効なユーザーを探す。`user_active` との INNER JOIN で、退会した
- * ユーザーは除かれる。`user_totp` との LEFT JOIN で、2 段階認証が有効かどうかが分かる。
+ * GitHub のユーザー ID から有効なユーザーを探す。`user_totp` との LEFT JOIN で、2 段階認証が
+ * 有効かどうかが分かる。
  *
  * ```mermaid
  * erDiagram
- *   users ||--o| user_login_github : "userId"
- *   users ||--o| user_active : "userId"
- *   users ||--o{ user_email : "userId"
- *   users ||--o| user_totp : "userId"
- *   users {
- *     string id PK "読む"
+ *   user_active ||--|| user_detail : "userId"
+ *   user_active ||--o| user_login_github : "userId"
+ *   user_active ||--o{ user_email : "userId"
+ *   user_active ||--o| user_totp : "userId"
+ *   user_active {
+ *     string userId PK "行が必要。読む"
+ *   }
+ *   user_detail {
+ *     string userId PK
  *     string name "読む"
  *   }
  *   user_login_github {
  *     string userId FK
  *     string githubId UK "= githubId"
- *   }
- *   user_active {
- *     string userId PK "行が必要"
  *   }
  *   user_email {
  *     string userId FK
@@ -369,16 +373,16 @@ export const readUserByGithubId = Effect.fn('readUserByGithubId')(function* (
     try: () =>
       db
         .select({
-          id: users.id,
-          name: users.name,
+          id: userActive.userId,
+          name: userDetail.name,
           email: userEmail.email,
           totpUserId: userTotp.userId,
         })
         .from(userLoginGithub)
-        .innerJoin(users, eq(users.id, userLoginGithub.userId))
-        .innerJoin(userActive, eq(userActive.userId, users.id))
-        .innerJoin(userEmail, eq(userEmail.userId, users.id))
-        .leftJoin(userTotp, eq(userTotp.userId, users.id))
+        .innerJoin(userActive, eq(userActive.userId, userLoginGithub.userId))
+        .innerJoin(userDetail, eq(userDetail.userId, userActive.userId))
+        .innerJoin(userEmail, eq(userEmail.userId, userActive.userId))
+        .leftJoin(userTotp, eq(userTotp.userId, userActive.userId))
         .where(eq(userLoginGithub.githubId, input.githubId))
         .limit(1),
     catch: (cause) => new DatabaseError({ cause }),
@@ -411,17 +415,21 @@ const CreateGithubUserInput = z
   .meta({ description: 'GitHub ログインのユーザーを登録するための入力' })
 
 /**
- * GitHub ログインのユーザーを登録する。親の `users` に 1 行、状態・メールアドレス・認証情報の
- * 子テーブルに 1 行ずつ入れる。パスワードの行は作らない。4 つの挿入は 1 トランザクション（D1 の
+ * GitHub ログインのユーザーを登録する。親の `users` に 1 行、属性・状態・メールアドレス・認証情報の
+ * 子テーブルに 1 行ずつ入れる。パスワードの行は作らない。5 つの挿入は 1 トランザクション（D1 の
  * batch）。`id` はここで発行する cuid2。
  *
  * ```mermaid
  * erDiagram
+ *   users ||--o| user_detail : "userId"
  *   users ||--o| user_active : "userId"
  *   users ||--o{ user_email : "userId"
  *   users ||--o| user_login_github : "userId"
  *   users {
  *     string id PK "新しい cuid2"
+ *   }
+ *   user_detail {
+ *     string userId PK "新しいユーザー"
  *     string name "name"
  *   }
  *   user_active {
@@ -450,7 +458,8 @@ export const createGithubUser = Effect.fn('createGithubUser')(function* (
   yield* Effect.tryPromise({
     try: () =>
       db.batch([
-        db.insert(users).values({ id, name: input.name }),
+        db.insert(users).values({ id }),
+        db.insert(userDetail).values({ userId: id, name: input.name }),
         db.insert(userActive).values({ userId: id }),
         db.insert(userEmail).values({ userId: id, email: input.email }),
         db.insert(userLoginGithub).values({ userId: id, githubId: input.githubId }),
@@ -474,25 +483,25 @@ const ReadUserByGoogleSubInput = z
   .meta({ description: 'Google のアカウント ID からユーザーを探すための入力' })
 
 /**
- * Google のアカウント ID から有効なユーザーを探す。`user_active` との INNER JOIN で、退会した
- * ユーザーは除かれる。`user_totp` との LEFT JOIN で、2 段階認証が有効かどうかが分かる。
+ * Google のアカウント ID から有効なユーザーを探す。`user_totp` との LEFT JOIN で、2 段階認証が
+ * 有効かどうかが分かる。
  *
  * ```mermaid
  * erDiagram
- *   users ||--o| user_login_google : "userId"
- *   users ||--o| user_active : "userId"
- *   users ||--o{ user_email : "userId"
- *   users ||--o| user_totp : "userId"
- *   users {
- *     string id PK "読む"
+ *   user_active ||--|| user_detail : "userId"
+ *   user_active ||--o| user_login_google : "userId"
+ *   user_active ||--o{ user_email : "userId"
+ *   user_active ||--o| user_totp : "userId"
+ *   user_active {
+ *     string userId PK "行が必要。読む"
+ *   }
+ *   user_detail {
+ *     string userId PK
  *     string name "読む"
  *   }
  *   user_login_google {
  *     string userId FK
  *     string googleSub UK "= googleSub"
- *   }
- *   user_active {
- *     string userId PK "行が必要"
  *   }
  *   user_email {
  *     string userId FK
@@ -514,16 +523,16 @@ export const readUserByGoogleSub = Effect.fn('readUserByGoogleSub')(function* (
     try: () =>
       db
         .select({
-          id: users.id,
-          name: users.name,
+          id: userActive.userId,
+          name: userDetail.name,
           email: userEmail.email,
           totpUserId: userTotp.userId,
         })
         .from(userLoginGoogle)
-        .innerJoin(users, eq(users.id, userLoginGoogle.userId))
-        .innerJoin(userActive, eq(userActive.userId, users.id))
-        .innerJoin(userEmail, eq(userEmail.userId, users.id))
-        .leftJoin(userTotp, eq(userTotp.userId, users.id))
+        .innerJoin(userActive, eq(userActive.userId, userLoginGoogle.userId))
+        .innerJoin(userDetail, eq(userDetail.userId, userActive.userId))
+        .innerJoin(userEmail, eq(userEmail.userId, userActive.userId))
+        .leftJoin(userTotp, eq(userTotp.userId, userActive.userId))
         .where(eq(userLoginGoogle.googleSub, input.googleSub))
         .limit(1),
     catch: (cause) => new DatabaseError({ cause }),
@@ -556,17 +565,21 @@ const CreateGoogleUserInput = z
   .meta({ description: 'Google ログインのユーザーを登録するための入力' })
 
 /**
- * Google ログインのユーザーを登録する。親の `users` に 1 行、状態・メールアドレス・認証情報の
- * 子テーブルに 1 行ずつ入れる。パスワードの行は作らない。4 つの挿入は 1 トランザクション（D1 の
+ * Google ログインのユーザーを登録する。親の `users` に 1 行、属性・状態・メールアドレス・認証情報の
+ * 子テーブルに 1 行ずつ入れる。パスワードの行は作らない。5 つの挿入は 1 トランザクション（D1 の
  * batch）。`id` はここで発行する cuid2。
  *
  * ```mermaid
  * erDiagram
+ *   users ||--o| user_detail : "userId"
  *   users ||--o| user_active : "userId"
  *   users ||--o{ user_email : "userId"
  *   users ||--o| user_login_google : "userId"
  *   users {
  *     string id PK "新しい cuid2"
+ *   }
+ *   user_detail {
+ *     string userId PK "新しいユーザー"
  *     string name "name"
  *   }
  *   user_active {
@@ -595,7 +608,8 @@ export const createGoogleUser = Effect.fn('createGoogleUser')(function* (
   yield* Effect.tryPromise({
     try: () =>
       db.batch([
-        db.insert(users).values({ id, name: input.name }),
+        db.insert(users).values({ id }),
+        db.insert(userDetail).values({ userId: id, name: input.name }),
         db.insert(userActive).values({ userId: id }),
         db.insert(userEmail).values({ userId: id, email: input.email }),
         db.insert(userLoginGoogle).values({ userId: id, googleSub: input.googleSub }),
@@ -680,33 +694,35 @@ const LeaveUserInput = z
 
 /**
  * ユーザーを退会させる。状態を `user_active` から `user_leave` に移し、すべてのログイン
- * （リフレッシュトークンの系列）、認証情報（パスワード / GitHub / Google）、2 段階認証のすべて、
- * パスワードの再設定、メールアドレスを削除する。親の `users` の行は残す（更新も削除もしない）。
- * 1 トランザクション（D1 の batch）。2 つのリクエストが同時に退会しても、2 つ目は
- * `ON CONFLICT DO NOTHING` により何もしない。
+ * （リフレッシュトークンの系列）を終わらせる。1 トランザクション（D1 の batch）。
+ *
+ * メールアドレスと GitHub / Google のアカウント ID は一意なので、ここで消す。残しておくと、同じ
+ * アドレスやアカウントで登録し直せない。それ以外（名前・パスワードのハッシュ・2 段階認証など）は
+ * 残っていても誰にも読めないので、日次の処理（`deleteStaleRows`）が `users` の行ごと消す。
+ *
+ * 2 つのリクエストが同時に退会しても、2 つ目は `ON CONFLICT DO NOTHING` により何もしない。
  *
  * ```mermaid
  * erDiagram
- *   users ||--o{ user_refresh_token_family : "userId"
- *   users ||--o| user_login_hashed_password : "userId"
- *   users ||--o| user_login_github : "userId"
- *   users ||--o| user_login_google : "userId"
- *   users ||--o{ user_password_reset : "userId"
- *   users ||--o| user_totp : "userId"
- *   users ||--o| user_totp_tmp : "userId"
- *   users ||--o{ user_totp_use : "userId"
- *   users ||--o{ user_totp_failure : "userId"
- *   users ||--o{ user_totp_recovery_code : "userId"
- *   users ||--o{ user_email : "userId"
  *   users ||--o| user_active : "userId"
  *   users ||--o| user_leave : "userId"
+ *   users ||--o{ user_refresh_token_family : "userId"
+ *   users ||--o{ user_email : "userId"
+ *   users ||--o| user_login_github : "userId"
+ *   users ||--o| user_login_google : "userId"
  *   users {
- *     string id PK "= userId。残す"
+ *     string id PK "= userId。日次の処理が消すまで残す"
+ *   }
+ *   user_active {
+ *     string userId PK "削除"
+ *   }
+ *   user_leave {
+ *     string userId PK "挿入"
  *   }
  *   user_refresh_token_family {
  *     string userId FK "削除（トークンも一緒に消える）"
  *   }
- *   user_login_hashed_password {
+ *   user_email {
  *     string userId FK "削除"
  *   }
  *   user_login_github {
@@ -714,33 +730,6 @@ const LeaveUserInput = z
  *   }
  *   user_login_google {
  *     string userId FK "削除"
- *   }
- *   user_password_reset {
- *     string userId FK "削除"
- *   }
- *   user_totp {
- *     string userId PK "削除"
- *   }
- *   user_totp_tmp {
- *     string userId PK "削除"
- *   }
- *   user_totp_use {
- *     string userId FK "削除"
- *   }
- *   user_totp_failure {
- *     string userId FK "削除"
- *   }
- *   user_totp_recovery_code {
- *     string userId FK "削除"
- *   }
- *   user_email {
- *     string userId FK "削除"
- *   }
- *   user_active {
- *     string userId PK "削除"
- *   }
- *   user_leave {
- *     string userId PK "挿入"
  *   }
  * ```
  *
@@ -751,19 +740,12 @@ export const leaveUser = Effect.fn('leaveUser')(function* (input: z.infer<typeof
   yield* Effect.tryPromise({
     try: () =>
       db.batch([
-        db.delete(userRefreshTokenFamily).where(eq(userRefreshTokenFamily.userId, input.userId)),
-        db.delete(userLoginHashedPassword).where(eq(userLoginHashedPassword.userId, input.userId)),
-        db.delete(userLoginGithub).where(eq(userLoginGithub.userId, input.userId)),
-        db.delete(userLoginGoogle).where(eq(userLoginGoogle.userId, input.userId)),
-        db.delete(userPasswordReset).where(eq(userPasswordReset.userId, input.userId)),
-        db.delete(userTotp).where(eq(userTotp.userId, input.userId)),
-        db.delete(userTotpTmp).where(eq(userTotpTmp.userId, input.userId)),
-        db.delete(userTotpUse).where(eq(userTotpUse.userId, input.userId)),
-        db.delete(userTotpFailure).where(eq(userTotpFailure.userId, input.userId)),
-        db.delete(userTotpRecoveryCode).where(eq(userTotpRecoveryCode.userId, input.userId)),
-        db.delete(userEmail).where(eq(userEmail.userId, input.userId)),
         db.delete(userActive).where(eq(userActive.userId, input.userId)),
         db.insert(userLeave).values({ userId: input.userId }).onConflictDoNothing(),
+        db.delete(userRefreshTokenFamily).where(eq(userRefreshTokenFamily.userId, input.userId)),
+        db.delete(userEmail).where(eq(userEmail.userId, input.userId)),
+        db.delete(userLoginGithub).where(eq(userLoginGithub.userId, input.userId)),
+        db.delete(userLoginGoogle).where(eq(userLoginGoogle.userId, input.userId)),
       ]),
     catch: (cause) => new DatabaseError({ cause }),
   })

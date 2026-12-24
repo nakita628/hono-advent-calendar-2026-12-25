@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 
 import { Button } from '@/components/button'
+import { Devices } from '@/features/auth/devices'
 import { TwoStepVerification } from '@/features/auth/two-step-verification'
 import { getMeKey, useDeleteMe, useDeleteSession } from '@/hooks'
 import { colors, font, space } from '@/styles/tokens.stylex'
@@ -40,7 +41,8 @@ const styles = stylex.create({
 })
 
 /**
- * ログイン中のユーザーのアカウント。2 段階認証の設定と、ログアウトと退会のボタンを持つ。
+ * ログイン中のユーザーのアカウント。2 段階認証の設定、ログイン中の端末の一覧と、ログアウトと退会の
+ * ボタンを持つ。
  *
  * ログアウトと退会の後は、どちらもサーバーが Cookie を消しているので、ページは `GET /api/me` を
  * 取り直す。返ってきた 401 でフォームが表示される。
@@ -81,6 +83,7 @@ export function Account(props: {
       <h1 {...stylex.props(styles.title)}>ようこそ、{props.name} さん</h1>
       <p {...stylex.props(styles.email)}>{props.email}</p>
       <TwoStepVerification totpEnabled={props.totpEnabled} />
+      <Devices />
       <Button
         disabled={isPending}
         onClick={() => {

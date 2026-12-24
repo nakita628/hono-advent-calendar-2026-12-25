@@ -1,4 +1,4 @@
-import { createLocalJWKSet, errors, importJWK, jwtVerify, SignJWT } from 'jose'
+import { createLocalJWKSet, errors, jwtVerify, SignJWT } from 'jose'
 import * as z from 'zod'
 
 import {
@@ -15,8 +15,8 @@ import {
 import { InvalidTokenError } from '@/api/errors'
 import { env } from '@/data'
 
-// 検証済みのアクセストークンが持つべきクレーム。
-const AccessTokenClaimsSchema = z.object({ sub: z.cuid2() })
+// 検証済みのアクセストークンが持つべきクレーム: ユーザーと、ログイン中の端末。
+const AccessTokenClaimsSchema = z.object({ sub: z.cuid2(), sid: z.cuid2() })
 
 // 検証済みのリフレッシュトークンが持つべきクレーム: ユーザー、ログイン（系列）、トークン（行）。
 const RefreshTokenClaimsSchema = z.object({ sub: z.cuid2(), sid: z.cuid2(), jti: z.cuid2() })
@@ -24,77 +24,28 @@ const RefreshTokenClaimsSchema = z.object({ sub: z.cuid2(), sid: z.cuid2(), jti:
 // 検証済みの 2 段階目のトークンが持つべきクレーム。
 const SecondFactorTokenClaimsSchema = z.object({ sub: z.cuid2() })
 
-/**
- * トークンに署名する Ed25519 の秘密鍵を取り込む。すべてのトークンのヘッダーにその `kid` が入り、
- * 検証側はそれで公開鍵を選ぶ。
- */
-function importSigningKey() {
-  return importJWK(
-    {
-      kty: env.JWT_PRIVATE_KEY.kty,
-      crv: env.JWT_PRIVATE_KEY.crv,
-      x: env.JWT_PRIVATE_KEY.x,
-      d: env.JWT_PRIVATE_KEY.d,
-    },
-    env.JWT_PRIVATE_KEY.alg,
-  )
-}
-
-type VerifyJwtInput = {
-  /** 検証するトークン */
-  readonly token: string
-  /** トークンが持つべき `aud` */
-  readonly audience: string
-  /** トークンが持つべき `typ` */
-  readonly type: string
-}
-
-/**
- * JWT の署名と登録済みクレームを検証し、ペイロードを返す。
- *
- * 通るのは、署名が `kid` の公開鍵と合い、アルゴリズム（EdDSA のみ。ヘッダーが求めるものには
- * 従わない）、`typ`、`iss`、`aud`、有効期限がすべて正しいときだけ。`alg: none`、共通鍵の
- * アルゴリズム、知らない `kid` は署名を見る前に弾き、クレームは署名が通ってから見る。
- *
- * @throws InvalidTokenError（`expired` または `invalid`）
- */
-async function verifyJwt(input: VerifyJwtInput) {
-  try {
-    const { payload } = await jwtVerify(
-      input.token,
-      createLocalJWKSet({ keys: [...env.JWT_PUBLIC_KEYS.keys] }),
-      {
-        algorithms: ['EdDSA'],
-        issuer: TOKEN_ISSUER,
-        audience: input.audience,
-        typ: input.type,
-        requiredClaims: ['exp'],
-      },
-    )
-    return payload
-  } catch (cause) {
-    // 失敗の種類だけを残す。投げられたエラーはトークンのクレームを含みうる。
-    throw new InvalidTokenError({
-      reason: cause instanceof errors.JWTExpired ? 'expired' : 'invalid',
-    })
-  }
-}
+// トークンを検証する公開鍵。ヘッダーの `kid` で選ばれる。アルゴリズムは検証側が EdDSA に決めていて、
+// ヘッダーが求めるものには従わない。`alg: none`、共通鍵のアルゴリズム、知らない `kid` は、署名を
+// 見る前に弾く。クレームは署名が通ってから見る。
+const publicKeys = createLocalJWKSet({ keys: [...env.JWT_PUBLIC_KEYS.keys] })
 
 type SignAccessTokenInput = {
   /** ログイン中のユーザーの ID */
   readonly userId: string
+  /** ログイン中の端末の ID（リフレッシュトークンの系列の ID） */
+  readonly deviceId: string
 }
 
 /**
  * アクセストークン（JWT）に署名する。DB にはアクセスしない。
  *
- * クレームは `iss`、`aud`（API）、`sub`（ユーザー ID）、`iat`（現在）、`exp`（5 分後）だけにする。
- * JWT のペイロードは、持っている人なら誰でも読めるため。`typ` は `at+jwt`。
+ * クレームは `iss`、`aud`（API）、`sub`（ユーザー ID）、`sid`（端末の ID）、`iat`（現在）、`exp`
+ * （5 分後）だけにする。JWT のペイロードは、持っている人なら誰でも読めるため。`typ` は `at+jwt`。
  *
  * @returns 署名済みのアクセストークン
  */
-export async function signAccessToken(input: SignAccessTokenInput) {
-  return new SignJWT()
+export function signAccessToken(input: SignAccessTokenInput) {
+  return new SignJWT({ sid: input.deviceId })
     .setProtectedHeader({
       alg: env.JWT_PRIVATE_KEY.alg,
       typ: ACCESS_TOKEN_TYPE,
@@ -105,7 +56,7 @@ export async function signAccessToken(input: SignAccessTokenInput) {
     .setSubject(input.userId)
     .setIssuedAt()
     .setExpirationTime(`${ACCESS_TOKEN_MAX_AGE} seconds`)
-    .sign(await importSigningKey())
+    .sign(env.JWT_PRIVATE_KEY)
 }
 
 type VerifyAccessTokenInput = {
@@ -118,18 +69,26 @@ type VerifyAccessTokenInput = {
  *
  * リフレッシュトークンは通らない。`typ` と `aud` が違う。
  *
- * @returns `userId`（トークンの `sub`）
+ * @returns `userId`（トークンの `sub`）と `deviceId`（`sid`）
  * @throws InvalidTokenError（`expired` または `invalid`）
  */
 export async function verifyAccessToken(input: VerifyAccessTokenInput) {
-  const payload = await verifyJwt({
-    token: input.token,
-    audience: ACCESS_TOKEN_AUDIENCE,
-    type: ACCESS_TOKEN_TYPE,
-  })
-  const claims = AccessTokenClaimsSchema.safeParse(payload)
-  if (!claims.success) throw new InvalidTokenError({ reason: 'invalid' })
-  return { userId: claims.data.sub }
+  try {
+    const { payload } = await jwtVerify(input.token, publicKeys, {
+      algorithms: ['EdDSA'],
+      typ: ACCESS_TOKEN_TYPE,
+      issuer: TOKEN_ISSUER,
+      audience: ACCESS_TOKEN_AUDIENCE,
+      requiredClaims: ['exp'],
+    })
+    const claims = AccessTokenClaimsSchema.parse(payload)
+    return { userId: claims.sub, deviceId: claims.sid }
+  } catch (cause) {
+    // 失敗の種類だけを残す。投げられたエラーはトークンのクレームを含みうる。
+    throw new InvalidTokenError({
+      reason: cause instanceof errors.JWTExpired ? 'expired' : 'invalid',
+    })
+  }
 }
 
 type SignRefreshTokenInput = {
@@ -155,7 +114,7 @@ type SignRefreshTokenInput = {
  *
  * @returns 署名済みのリフレッシュトークン
  */
-export async function signRefreshToken(input: SignRefreshTokenInput) {
+export function signRefreshToken(input: SignRefreshTokenInput) {
   return new SignJWT({ sid: input.familyId })
     .setProtectedHeader({
       alg: env.JWT_PRIVATE_KEY.alg,
@@ -168,7 +127,7 @@ export async function signRefreshToken(input: SignRefreshTokenInput) {
     .setJti(input.tokenId)
     .setIssuedAt(input.issuedAt)
     .setExpirationTime(input.expiresAt)
-    .sign(await importSigningKey())
+    .sign(env.JWT_PRIVATE_KEY)
 }
 
 type VerifyRefreshTokenInput = {
@@ -186,14 +145,22 @@ type VerifyRefreshTokenInput = {
  * @throws InvalidTokenError（`expired` または `invalid`）
  */
 export async function verifyRefreshToken(input: VerifyRefreshTokenInput) {
-  const payload = await verifyJwt({
-    token: input.token,
-    audience: REFRESH_TOKEN_AUDIENCE,
-    type: REFRESH_TOKEN_TYPE,
-  })
-  const claims = RefreshTokenClaimsSchema.safeParse(payload)
-  if (!claims.success) throw new InvalidTokenError({ reason: 'invalid' })
-  return { userId: claims.data.sub, familyId: claims.data.sid, tokenId: claims.data.jti }
+  try {
+    const { payload } = await jwtVerify(input.token, publicKeys, {
+      algorithms: ['EdDSA'],
+      typ: REFRESH_TOKEN_TYPE,
+      issuer: TOKEN_ISSUER,
+      audience: REFRESH_TOKEN_AUDIENCE,
+      requiredClaims: ['exp'],
+    })
+    const claims = RefreshTokenClaimsSchema.parse(payload)
+    return { userId: claims.sub, familyId: claims.sid, tokenId: claims.jti }
+  } catch (cause) {
+    // 失敗の種類だけを残す。投げられたエラーはトークンのクレームを含みうる。
+    throw new InvalidTokenError({
+      reason: cause instanceof errors.JWTExpired ? 'expired' : 'invalid',
+    })
+  }
 }
 
 type SignSecondFactorTokenInput = {
@@ -210,7 +177,7 @@ type SignSecondFactorTokenInput = {
  *
  * @returns 署名済みの 2 段階目のトークン
  */
-export async function signSecondFactorToken(input: SignSecondFactorTokenInput) {
+export function signSecondFactorToken(input: SignSecondFactorTokenInput) {
   return new SignJWT()
     .setProtectedHeader({
       alg: env.JWT_PRIVATE_KEY.alg,
@@ -222,7 +189,7 @@ export async function signSecondFactorToken(input: SignSecondFactorTokenInput) {
     .setSubject(input.userId)
     .setIssuedAt()
     .setExpirationTime(`${SECOND_FACTOR_TOKEN_MAX_AGE} seconds`)
-    .sign(await importSigningKey())
+    .sign(env.JWT_PRIVATE_KEY)
 }
 
 type VerifySecondFactorTokenInput = {
@@ -239,14 +206,22 @@ type VerifySecondFactorTokenInput = {
  * @throws InvalidTokenError（`expired` または `invalid`）
  */
 export async function verifySecondFactorToken(input: VerifySecondFactorTokenInput) {
-  const payload = await verifyJwt({
-    token: input.token,
-    audience: SECOND_FACTOR_TOKEN_AUDIENCE,
-    type: SECOND_FACTOR_TOKEN_TYPE,
-  })
-  const claims = SecondFactorTokenClaimsSchema.safeParse(payload)
-  if (!claims.success) throw new InvalidTokenError({ reason: 'invalid' })
-  return { userId: claims.data.sub }
+  try {
+    const { payload } = await jwtVerify(input.token, publicKeys, {
+      algorithms: ['EdDSA'],
+      typ: SECOND_FACTOR_TOKEN_TYPE,
+      issuer: TOKEN_ISSUER,
+      audience: SECOND_FACTOR_TOKEN_AUDIENCE,
+      requiredClaims: ['exp'],
+    })
+    const claims = SecondFactorTokenClaimsSchema.parse(payload)
+    return { userId: claims.sub }
+  } catch (cause) {
+    // 失敗の種類だけを残す。投げられたエラーはトークンのクレームを含みうる。
+    throw new InvalidTokenError({
+      reason: cause instanceof errors.JWTExpired ? 'expired' : 'invalid',
+    })
+  }
 }
 
 /**

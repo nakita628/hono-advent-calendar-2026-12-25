@@ -1,5 +1,6 @@
 import { signTestJwt } from '@test/jwt'
 import { enableTotp, makeTotpCode, makeWrongTotpCode, signUp } from '@test/users'
+import { eq } from 'drizzle-orm'
 import { assert, describe, expect, test, vi } from 'vite-plus/test'
 
 import {
@@ -57,7 +58,11 @@ async function registerWithTotp() {
 
 /** ログインの 1 段階目（パスワード）を通り、2 段階目のトークンを返す。 */
 async function passFirstStep() {
-  const session = await createSession({ email: taro.email, password: taro.password })
+  const session = await createSession({
+    email: taro.email,
+    password: taro.password,
+    userAgent: undefined,
+  })
   assert(session.type === 'second-factor')
   return session.secondFactorToken
 }
@@ -88,11 +93,17 @@ describe('createSessionSecondFactor', () => {
     const session = await createSessionSecondFactor({
       secondFactorToken,
       code: makeTotpCode(secret),
+      userAgent: 'Mozilla/5.0',
     })
     expect(session.user).toStrictEqual({ ...user, totpEnabled: true })
+    const { userId, deviceId } = await JwtService.verifyAccessToken({ token: session.accessToken })
+    expect(userId).toBe(user.id)
     await expect(
-      JwtService.verifyAccessToken({ token: session.accessToken }),
-    ).resolves.toStrictEqual({ userId: user.id })
+      db
+        .select({ userAgent: userRefreshTokenFamily.userAgent })
+        .from(userRefreshTokenFamily)
+        .where(eq(userRefreshTokenFamily.id, deviceId)),
+    ).resolves.toStrictEqual([{ userAgent: 'Mozilla/5.0' }])
     await expect(refreshSession({ refreshToken: session.refreshToken })).resolves.toMatchObject({
       userId: user.id,
     })
@@ -103,20 +114,26 @@ describe('createSessionSecondFactor', () => {
     const { user, recoveryCodes } = await registerWithTotp()
     const secondFactorToken = await passFirstStep()
     const code = recoveryCodes[0] ?? ''
-    await expect(createSessionSecondFactor({ secondFactorToken, code })).resolves.toMatchObject({
+    await expect(
+      createSessionSecondFactor({ secondFactorToken, code, userAgent: undefined }),
+    ).resolves.toMatchObject({
       user: { id: user.id },
     })
     await expect(db.select().from(userTotpRecoveryCode)).resolves.toHaveLength(9)
-    await expect(createSessionSecondFactor({ secondFactorToken, code })).rejects.toStrictEqual(
-      new UnauthorizedError('コードが違います。'),
-    )
+    await expect(
+      createSessionSecondFactor({ secondFactorToken, code, userAgent: undefined }),
+    ).rejects.toStrictEqual(new UnauthorizedError('コードが違います。'))
   })
 
   test('間違ったコードは UnauthorizedError になり、ログインは増えない', async () => {
     const { secret } = await registerWithTotp()
     const secondFactorToken = await passFirstStep()
     await expect(
-      createSessionSecondFactor({ secondFactorToken, code: makeWrongTotpCode(secret) }),
+      createSessionSecondFactor({
+        secondFactorToken,
+        code: makeWrongTotpCode(secret),
+        userAgent: undefined,
+      }),
     ).rejects.toStrictEqual(new UnauthorizedError('コードが違います。'))
     await expect(countFamilies()).resolves.toBe(1)
   })
@@ -127,6 +144,7 @@ describe('createSessionSecondFactor', () => {
       createSessionSecondFactor({
         secondFactorToken: await passFirstStep(),
         code: 'AAAA-BBBB-CCCC-DDDD',
+        userAgent: undefined,
       }),
     ).rejects.toStrictEqual(new UnauthorizedError('コードが違います。'))
   })
@@ -135,13 +153,17 @@ describe('createSessionSecondFactor', () => {
     const { secret } = await registerWithTotp()
     const secondFactorToken = await passFirstStep()
     const code = makeTotpCode(secret)
-    await createSessionSecondFactor({ secondFactorToken, code })
-    await expect(createSessionSecondFactor({ secondFactorToken, code })).rejects.toStrictEqual(
-      new UnauthorizedError('コードが違います。'),
-    )
+    await createSessionSecondFactor({ secondFactorToken, code, userAgent: undefined })
+    await expect(
+      createSessionSecondFactor({ secondFactorToken, code, userAgent: undefined }),
+    ).rejects.toStrictEqual(new UnauthorizedError('コードが違います。'))
     passTime(STEP)
     await expect(
-      createSessionSecondFactor({ secondFactorToken, code: makeTotpCode(secret) }),
+      createSessionSecondFactor({
+        secondFactorToken,
+        code: makeTotpCode(secret),
+        userAgent: undefined,
+      }),
     ).resolves.toBeDefined()
   })
 
@@ -153,6 +175,7 @@ describe('createSessionSecondFactor', () => {
       createSessionSecondFactor({
         secondFactorToken: await passFirstStep(),
         code: makeTotpCode(secret),
+        userAgent: undefined,
       }),
     ).rejects.toStrictEqual(new UnauthorizedError('コードが違います。'))
   })
@@ -162,7 +185,9 @@ describe('createSessionSecondFactor', () => {
     const secondFactorToken = await passFirstStep()
     const code = makeTotpCode(secret)
     const results = await Promise.allSettled(
-      Array.from({ length: 5 }, () => createSessionSecondFactor({ secondFactorToken, code })),
+      Array.from({ length: 5 }, () =>
+        createSessionSecondFactor({ secondFactorToken, code, userAgent: undefined }),
+      ),
     )
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
     await expect(countFamilies()).resolves.toBe(2)
@@ -175,7 +200,11 @@ describe('createSessionSecondFactor', () => {
       new UniqueConstraintError({ cause: new Error('UNIQUE constraint failed') }),
     )
     await expect(
-      createSessionSecondFactor({ secondFactorToken, code: makeTotpCode(secret) }),
+      createSessionSecondFactor({
+        secondFactorToken,
+        code: makeTotpCode(secret),
+        userAgent: undefined,
+      }),
     ).rejects.toStrictEqual(new UnauthorizedError('コードが違います。'))
   })
 
@@ -185,14 +214,22 @@ describe('createSessionSecondFactor', () => {
     for (const _attempt of [1, 2, 3, 4, 5]) {
       expect(
         await readError(
-          createSessionSecondFactor({ secondFactorToken, code: makeWrongTotpCode(secret) }),
+          createSessionSecondFactor({
+            secondFactorToken,
+            code: makeWrongTotpCode(secret),
+            userAgent: undefined,
+          }),
         ),
       ).toBeInstanceOf(UnauthorizedError)
     }
     passTime(MINUTE)
     const verify = vi.spyOn(TotpService, 'verifyTotpCode')
     const locked = await readError(
-      createSessionSecondFactor({ secondFactorToken, code: makeTotpCode(secret) }),
+      createSessionSecondFactor({
+        secondFactorToken,
+        code: makeTotpCode(secret),
+        userAgent: undefined,
+      }),
     )
     expect(locked).toStrictEqual(new TooManyRequestsError({ retryAfter: 14 * 60 }))
     expect(verify).not.toHaveBeenCalled()
@@ -203,6 +240,7 @@ describe('createSessionSecondFactor', () => {
       createSessionSecondFactor({
         secondFactorToken: await passFirstStep(),
         code: makeTotpCode(secret),
+        userAgent: undefined,
       }),
     ).resolves.toBeDefined()
   })
@@ -211,10 +249,20 @@ describe('createSessionSecondFactor', () => {
     const { recoveryCodes } = await registerWithTotp()
     const secondFactorToken = await passFirstStep()
     for (const _attempt of [1, 2, 3, 4, 5]) {
-      await readError(createSessionSecondFactor({ secondFactorToken, code: 'AAAA-BBBB-CCCC-DDDD' }))
+      await readError(
+        createSessionSecondFactor({
+          secondFactorToken,
+          code: 'AAAA-BBBB-CCCC-DDDD',
+          userAgent: undefined,
+        }),
+      )
     }
     await expect(
-      createSessionSecondFactor({ secondFactorToken, code: recoveryCodes[0] ?? '' }),
+      createSessionSecondFactor({
+        secondFactorToken,
+        code: recoveryCodes[0] ?? '',
+        userAgent: undefined,
+      }),
     ).rejects.toStrictEqual(new TooManyRequestsError({ retryAfter: 15 * 60 }))
     await expect(db.select().from(userTotpRecoveryCode)).resolves.toHaveLength(10)
   })
@@ -226,7 +274,11 @@ describe('createSessionSecondFactor', () => {
     const errors = await Promise.all(
       Array.from({ length: 30 }, () =>
         readError(
-          createSessionSecondFactor({ secondFactorToken, code: makeWrongTotpCode(secret) }),
+          createSessionSecondFactor({
+            secondFactorToken,
+            code: makeWrongTotpCode(secret),
+            userAgent: undefined,
+          }),
         ),
       ),
     )
@@ -241,7 +293,11 @@ describe('createSessionSecondFactor', () => {
     vi.spyOn(UserTotpService, 'createTotpFailure').mockResolvedValue(false)
     const verify = vi.spyOn(TotpService, 'verifyTotpCode')
     await expect(
-      createSessionSecondFactor({ secondFactorToken, code: makeTotpCode(secret) }),
+      createSessionSecondFactor({
+        secondFactorToken,
+        code: makeTotpCode(secret),
+        userAgent: undefined,
+      }),
     ).rejects.toStrictEqual(new TooManyRequestsError({ retryAfter: 15 * 60 }))
     expect(verify).not.toHaveBeenCalled()
   })
@@ -253,13 +309,18 @@ describe('createSessionSecondFactor', () => {
       const secondFactorToken = await passFirstStep()
       for (const _attempt of [1, 2, 3, 4]) {
         await readError(
-          createSessionSecondFactor({ secondFactorToken, code: makeWrongTotpCode(secret) }),
+          createSessionSecondFactor({
+            secondFactorToken,
+            code: makeWrongTotpCode(secret),
+            userAgent: undefined,
+          }),
         )
       }
       await expect(countFailures()).resolves.toBe(4)
       await createSessionSecondFactor({
         secondFactorToken,
         code: kind === 'totp' ? makeTotpCode(secret) : (recoveryCodes[0] ?? ''),
+        userAgent: undefined,
       })
       await expect(countFailures()).resolves.toBe(0)
     },
@@ -268,7 +329,11 @@ describe('createSessionSecondFactor', () => {
   test('1 段階目を通っていなければ（Cookie が無い）UnauthorizedError になる', async () => {
     const { secret } = await registerWithTotp()
     await expect(
-      createSessionSecondFactor({ secondFactorToken: undefined, code: makeTotpCode(secret) }),
+      createSessionSecondFactor({
+        secondFactorToken: undefined,
+        code: makeTotpCode(secret),
+        userAgent: undefined,
+      }),
     ).rejects.toStrictEqual(new UnauthorizedError('ログインし直してください。'))
   })
 
@@ -277,7 +342,11 @@ describe('createSessionSecondFactor', () => {
     const secondFactorToken = await passFirstStep()
     passTime(10 * MINUTE)
     await expect(
-      createSessionSecondFactor({ secondFactorToken, code: makeTotpCode(secret) }),
+      createSessionSecondFactor({
+        secondFactorToken,
+        code: makeTotpCode(secret),
+        userAgent: undefined,
+      }),
     ).rejects.toStrictEqual(new UnauthorizedError('ログインし直してください。'))
     await expect(countFailures()).resolves.toBe(0)
   })
@@ -286,8 +355,12 @@ describe('createSessionSecondFactor', () => {
     const { user, secret } = await registerWithTotp()
     await expect(
       createSessionSecondFactor({
-        secondFactorToken: await JwtService.signAccessToken({ userId: user.id }),
+        secondFactorToken: await JwtService.signAccessToken({
+          userId: user.id,
+          deviceId: user.id,
+        }),
         code: makeTotpCode(secret),
+        userAgent: undefined,
       }),
     ).rejects.toStrictEqual(new UnauthorizedError('ログインし直してください。'))
   })
@@ -306,7 +379,11 @@ describe('createSessionSecondFactor', () => {
       },
     })
     await expect(
-      createSessionSecondFactor({ secondFactorToken: token, code: makeTotpCode(secret) }),
+      createSessionSecondFactor({
+        secondFactorToken: token,
+        code: makeTotpCode(secret),
+        userAgent: undefined,
+      }),
     ).rejects.toStrictEqual(new UnauthorizedError('ログインし直してください。'))
   })
 
@@ -315,7 +392,11 @@ describe('createSessionSecondFactor', () => {
     const secondFactorToken = await passFirstStep()
     await deleteMe({ userId: user.id })
     await expect(
-      createSessionSecondFactor({ secondFactorToken, code: makeTotpCode(secret) }),
+      createSessionSecondFactor({
+        secondFactorToken,
+        code: makeTotpCode(secret),
+        userAgent: undefined,
+      }),
     ).rejects.toStrictEqual(new UnauthorizedError('ログインし直してください。'))
   })
 
@@ -324,7 +405,11 @@ describe('createSessionSecondFactor', () => {
     const secondFactorToken = await passFirstStep()
     await UserTotpService.deleteTotp({ userId: user.id })
     await expect(
-      createSessionSecondFactor({ secondFactorToken, code: makeTotpCode(secret) }),
+      createSessionSecondFactor({
+        secondFactorToken,
+        code: makeTotpCode(secret),
+        userAgent: undefined,
+      }),
     ).rejects.toStrictEqual(new UnauthorizedError('ログインし直してください。'))
   })
 
@@ -332,7 +417,7 @@ describe('createSessionSecondFactor', () => {
     const failure = new Error('unexpected')
     vi.spyOn(JwtService, 'verifySecondFactorToken').mockRejectedValue(failure)
     await expect(
-      createSessionSecondFactor({ secondFactorToken: 'any', code: '492039' }),
+      createSessionSecondFactor({ secondFactorToken: 'any', code: '492039', userAgent: undefined }),
     ).rejects.toBe(failure)
   })
 
@@ -342,7 +427,11 @@ describe('createSessionSecondFactor', () => {
     const failure = new DatabaseError({ cause: new Error('D1 is down') })
     vi.spyOn(UserTotpService, 'createTotpUse').mockRejectedValue(failure)
     await expect(
-      createSessionSecondFactor({ secondFactorToken, code: makeTotpCode(secret) }),
+      createSessionSecondFactor({
+        secondFactorToken,
+        code: makeTotpCode(secret),
+        userAgent: undefined,
+      }),
     ).rejects.toBe(failure)
   })
 })
@@ -497,7 +586,7 @@ describe('deleteTotp', () => {
       deleteTotp({ userId: user.id, code: makeTotpCode(secret) }),
     ).resolves.toBeUndefined()
     await expect(
-      createSession({ email: taro.email, password: taro.password }),
+      createSession({ email: taro.email, password: taro.password, userAgent: undefined }),
     ).resolves.toMatchObject({ type: 'session', user: { totpEnabled: false } })
   })
 
@@ -515,12 +604,53 @@ describe('deleteTotp', () => {
     await expect(db.select().from(userTotp)).resolves.toHaveLength(1)
   })
 
+  test('知らないリカバリーコードも ForbiddenError になり、有効なまま', async () => {
+    const { user } = await registerWithTotp()
+    await expect(
+      deleteTotp({ userId: user.id, code: 'AAAA-BBBB-CCCC-DDDD' }),
+    ).rejects.toStrictEqual(new ForbiddenError('コードが違います。'))
+    await expect(db.select().from(userTotp)).resolves.toHaveLength(1)
+  })
+
+  test('正しいと判定された後、同じコードが先に使われていたら ForbiddenError になり、有効なまま', async () => {
+    const { user, secret } = await registerWithTotp()
+    vi.spyOn(UserTotpService, 'createTotpUse').mockRejectedValue(
+      new UniqueConstraintError({ cause: new Error('UNIQUE constraint failed') }),
+    )
+    await expect(deleteTotp({ userId: user.id, code: makeTotpCode(secret) })).rejects.toStrictEqual(
+      new ForbiddenError('コードが違います。'),
+    )
+    await expect(db.select().from(userTotp)).resolves.toHaveLength(1)
+  })
+
+  test('ロックを読んだ後に枠が埋まったら、コードを見ずに TooManyRequestsError になる', async () => {
+    const { user, secret } = await registerWithTotp()
+    vi.spyOn(UserTotpService, 'createTotpFailure').mockResolvedValue(false)
+    const verify = vi.spyOn(TotpService, 'verifyTotpCode')
+    await expect(deleteTotp({ userId: user.id, code: makeTotpCode(secret) })).rejects.toStrictEqual(
+      new TooManyRequestsError({ retryAfter: 15 * 60 }),
+    )
+    expect(verify).not.toHaveBeenCalled()
+    await expect(db.select().from(userTotp)).resolves.toHaveLength(1)
+  })
+
+  test('コードを使うときの DatabaseError はそのまま投げる', async () => {
+    const { user, secret } = await registerWithTotp()
+    const failure = new DatabaseError({ cause: 'D1 is down' })
+    vi.spyOn(UserTotpService, 'createTotpUse').mockRejectedValue(failure)
+    await expect(deleteTotp({ userId: user.id, code: makeTotpCode(secret) })).rejects.toBe(failure)
+  })
+
   test('間違いは、ログインの 2 段階目と合わせて数える', async () => {
     const { user, secret } = await registerWithTotp()
     const secondFactorToken = await passFirstStep()
     for (const _attempt of [1, 2, 3]) {
       await readError(
-        createSessionSecondFactor({ secondFactorToken, code: makeWrongTotpCode(secret) }),
+        createSessionSecondFactor({
+          secondFactorToken,
+          code: makeWrongTotpCode(secret),
+          userAgent: undefined,
+        }),
       )
     }
     for (const _attempt of [4, 5]) {
@@ -530,7 +660,11 @@ describe('deleteTotp', () => {
       new TooManyRequestsError({ retryAfter: 15 * 60 }),
     )
     await expect(
-      createSessionSecondFactor({ secondFactorToken, code: makeTotpCode(secret) }),
+      createSessionSecondFactor({
+        secondFactorToken,
+        code: makeTotpCode(secret),
+        userAgent: undefined,
+      }),
     ).rejects.toStrictEqual(new TooManyRequestsError({ retryAfter: 15 * 60 }))
   })
 

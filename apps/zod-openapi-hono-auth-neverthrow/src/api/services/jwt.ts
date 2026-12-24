@@ -32,6 +32,10 @@ const SignAccessTokenInput = z
     userId: z
       .string()
       .meta({ description: 'ログイン中のユーザーの ID', example: 'tz4a98xxat96iws9zmbrgj3a' }),
+    deviceId: z.string().meta({
+      description: 'ログイン中の端末の ID（リフレッシュトークンの系列の ID）',
+      example: 'rf9a2b3c4d5e6f7g8h9i0j1k',
+    }),
   })
   .readonly()
   .meta({ description: 'アクセストークンに署名するための入力' })
@@ -40,21 +44,22 @@ const SignAccessTokenInput = z
  * アクセストークン（JWT）に署名する。DB にはアクセスしない。
  *
  * 何のトークンかはヘッダーが表す（`typ: at+jwt`）。クレームは `iss`、`aud`（API）、`sub`
- * （ユーザー ID）、`iat`（現在）、`exp`（5 分後）だけにする。JWT のペイロードは、持っている人なら
- * 誰でも読めるため。
+ * （ユーザー ID）、`sid`（端末の ID）、`iat`（現在）、`exp`（5 分後）だけにする。JWT のペイロードは、
+ * 持っている人なら誰でも読めるため。
  *
  * ```mermaid
  * flowchart LR
- *   U[userId] --> C["ヘッダー: alg=EdDSA, typ=at+jwt, kid<br/>クレーム: iss, aud=api, sub, iat=現在, exp=5 分後"]
+ *   U["userId, deviceId"] --> C["ヘッダー: alg=EdDSA, typ=at+jwt, kid<br/>クレーム: iss, aud=api, sub, sid, iat=現在, exp=5 分後"]
  *   C --> S["SignJWT（jose）"] --> T[アクセストークン]
  * ```
  *
  * @param input.userId - ログイン中のユーザーの ID
+ * @param input.deviceId - ログイン中の端末の ID（リフレッシュトークンの系列の ID）
  * @returns 署名済みのアクセストークン
  */
 export const signAccessToken = (input: z.infer<typeof SignAccessTokenInput>) => {
   const now = new Date()
-  return new SignJWT()
+  return new SignJWT({ sid: input.deviceId })
     .setProtectedHeader({ alg: 'EdDSA', typ: ACCESS_TOKEN_TYPE, kid: env.JWT_PRIVATE_KEY.kid })
     .setIssuer(TOKEN_ISSUER)
     .setAudience(ACCESS_TOKEN_AUDIENCE)
@@ -81,6 +86,10 @@ const AccessTokenClaimsSchema = z
       .cuid2()
       .brand<'UserId'>()
       .meta({ description: 'ユーザー ID', example: 'tz4a98xxat96iws9zmbrgj3a' }),
+    sid: z
+      .cuid2()
+      .brand<'DeviceId'>()
+      .meta({ description: 'ログイン中の端末の ID', example: 'rf9a2b3c4d5e6f7g8h9i0j1k' }),
   })
   .readonly()
   .meta({ description: '検証を通ったアクセストークンが必ず持つクレーム' })
@@ -101,12 +110,12 @@ const AccessTokenClaimsSchema = z
  *   V -- 違う --> I
  *   V -- 正しい --> E{exp}
  *   E -- 過ぎた --> X[InvalidToken（expired）]
- *   E -- まだ --> S["userId（sub）"]
+ *   E -- まだ --> S["userId（sub）, deviceId（sid）"]
  * ```
  *
  * @param input.token - アクセストークンの Cookie の値
- * @returns `userId`（`UserId` のブランド付き）。失敗すると InvalidToken（`expired` または
- * `invalid`）
+ * @returns `userId`（`UserId` のブランド付き）と `deviceId`（`DeviceId` のブランド付き）。失敗すると
+ * InvalidToken（`expired` または `invalid`）
  */
 export const verifyAccessToken = (input: z.infer<typeof VerifyAccessTokenInput>) =>
   safeTry(async function* () {
@@ -124,7 +133,7 @@ export const verifyAccessToken = (input: z.infer<typeof VerifyAccessTokenInput>)
     )
     const claims = AccessTokenClaimsSchema.safeParse(verified.payload)
     if (!claims.success) return err(invalidToken({ reason: 'invalid' }))
-    return ok({ userId: claims.data.sub } as const)
+    return ok({ userId: claims.data.sub, deviceId: claims.data.sid } as const)
   })
 
 const SignRefreshTokenInput = z
@@ -195,7 +204,7 @@ const RefreshTokenClaimsSchema = z
       .cuid2()
       .brand<'UserId'>()
       .meta({ description: 'ユーザー ID', example: 'tz4a98xxat96iws9zmbrgj3a' }),
-    sid: z.cuid2().brand<'RefreshTokenFamilyId'>().meta({
+    sid: z.cuid2().brand<'DeviceId'>().meta({
       description: 'ログイン（リフレッシュトークンの系列）の ID',
       example: 'rf9a2b3c4d5e6f7g8h9i0j1k',
     }),

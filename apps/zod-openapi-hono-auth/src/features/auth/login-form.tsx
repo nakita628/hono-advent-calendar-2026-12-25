@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
+import { DetailedError } from 'hono/client'
 import { useState } from 'react'
 import { css } from 'styled-system/css'
 
@@ -32,6 +33,7 @@ export function LoginForm() {
       },
     },
   })
+  const status: unknown = login.error instanceof DetailedError ? login.error.statusCode : undefined
 
   return (
     <form
@@ -66,7 +68,9 @@ export function LoginForm() {
       />
       {login.isError && (
         <p role="alert" className={css({ fontSize: 'sm', color: 'red.600' })}>
-          ログインできませんでした。メールアドレスとパスワードを確認してください。
+          {status === 429
+            ? 'ログインの試行が多すぎます。1 分ほど待ってからやり直してください。'
+            : 'ログインできませんでした。メールアドレスとパスワードを確認してください。'}
         </p>
       )}
       <Button type="submit" disabled={login.isPending}>

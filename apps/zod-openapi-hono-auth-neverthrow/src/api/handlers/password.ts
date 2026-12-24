@@ -43,7 +43,6 @@ export const putPasswordRouteHandler: RouteHandler<typeof putPasswordRoute, Env>
   }).match(
     (changed) => {
       if (changed.type === 'noticeNotSent') {
-        // oxlint-disable-next-line no-console
         console.warn('パスワード変更のお知らせメールを送れませんでした', changed.cause)
       }
       deleteCookie(c, ACCESS_TOKEN_COOKIE, { prefix: 'host', secure: true, path: '/' })
@@ -65,7 +64,6 @@ export const putPasswordRouteHandler: RouteHandler<typeof putPasswordRoute, Env>
             { 'Content-Type': 'application/problem+json' },
           )
         case 'DatabaseError':
-          // oxlint-disable-next-line no-console
           console.error('データベースエラー', error.cause)
           return c.json(
             {

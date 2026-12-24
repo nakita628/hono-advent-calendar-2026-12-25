@@ -33,6 +33,38 @@ export const emailAlreadyRegistered = () => ({ type: 'EmailAlreadyRegistered' })
  */
 export const invalidCredentials = () => ({ type: 'InvalidCredentials' }) as const
 
+const TooManyLoginAttemptsInput = z
+  .object({
+    retryAfter: z.number().meta({
+      description: 'また試せるようになるまでの秒数',
+      example: 60,
+    }),
+  })
+  .readonly()
+  .meta({ description: 'TooManyLoginAttempts エラーを作るための入力' })
+
+/**
+ * 同じアドレスへのログインの試行が多すぎる。しばらくの間、正しいパスワードも含めて何も見ない。
+ *
+ * @param input.retryAfter - また試せるようになるまでの秒数
+ * @returns エラーの値
+ * @example
+ * tooManyLoginAttempts({ retryAfter: 60 })
+ * // => { type: 'TooManyLoginAttempts', retryAfter: 60 }
+ */
+export const tooManyLoginAttempts = (input: z.infer<typeof TooManyLoginAttemptsInput>) =>
+  ({ type: 'TooManyLoginAttempts', retryAfter: input.retryAfter }) as const
+
+/**
+ * 同じ宛先へのメールが多すぎるので、送らなかった。頼んだ人には伝えない。
+ *
+ * @returns エラーの値
+ * @example
+ * tooManyMails()
+ * // => { type: 'TooManyMails' }
+ */
+export const tooManyMails = () => ({ type: 'TooManyMails' }) as const
+
 /**
  * この ID の有効なユーザーがいない。退会している。
  *

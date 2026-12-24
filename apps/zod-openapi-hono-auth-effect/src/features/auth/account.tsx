@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 
+import { Devices } from '@/features/auth/devices'
 import { TwoStepVerification } from '@/features/auth/two-step-verification'
 import { getMeKey, useDeleteMe, useDeleteSession } from '@/hooks'
 
@@ -8,7 +9,8 @@ import { getMeKey, useDeleteMe, useDeleteSession } from '@/hooks'
 const CONFIRM_LEAVE_TOAST = 'confirm-leave'
 
 /**
- * ログイン中のユーザーのアカウント。2 段階認証の設定と、ログアウトと退会のボタンを持つ。
+ * ログイン中のユーザーのアカウント。2 段階認証の設定、ログイン中の端末の一覧と、ログアウトと退会の
+ * ボタンを持つ。
  *
  * ログアウトと退会の後は、どちらもサーバーが Cookie を消しているので、ページは `GET /api/me` を
  * 取り直す。返ってきた 401 でフォームが表示される。
@@ -49,6 +51,7 @@ export function Account(props: {
       <h1 className="text-2xl font-bold">ようこそ、{props.name} さん</h1>
       <p className="text-gray-600">{props.email}</p>
       <TwoStepVerification totpEnabled={props.totpEnabled} />
+      <Devices />
       <button
         type="button"
         disabled={isPending}

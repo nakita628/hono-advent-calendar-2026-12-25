@@ -545,6 +545,204 @@ export function useDeleteMe<TError = DefaultError, TOnMutateResult = unknown>(
   )
 }
 
+export function getMeDevicesQueryKey() {
+  return ['me', '/me/devices'] as const
+}
+
+export function getMeDevicesQueryOptions<
+  TData = Awaited<
+    ReturnType<typeof parseResponse<Awaited<ReturnType<typeof client.me.devices.$get>>>>
+  >,
+  TError = DefaultError,
+>(options?: ClientRequestOptions) {
+  return queryOptions<
+    Awaited<ReturnType<typeof parseResponse<Awaited<ReturnType<typeof client.me.devices.$get>>>>>,
+    TError,
+    TData,
+    ReturnType<typeof getMeDevicesQueryKey>
+  >({
+    queryKey: getMeDevicesQueryKey(),
+    queryFn({ signal }) {
+      return parseResponse(
+        client.me.devices.$get(undefined, { ...options, init: { ...options?.init, signal } }),
+      )
+    },
+  })
+}
+
+export function useMeDevices<
+  TData = Awaited<
+    ReturnType<typeof parseResponse<Awaited<ReturnType<typeof client.me.devices.$get>>>>
+  >,
+  TError = DefaultError,
+>(
+  options?: {
+    query?: Omit<
+      UseQueryOptions<
+        Awaited<
+          ReturnType<typeof parseResponse<Awaited<ReturnType<typeof client.me.devices.$get>>>>
+        >,
+        TError,
+        TData,
+        ReturnType<typeof getMeDevicesQueryKey>
+      >,
+      'queryKey' | 'queryFn'
+    >
+    options?: ClientRequestOptions
+  },
+  queryClient?: QueryClient,
+) {
+  const { query: queryOptions, options: clientOptions } = options ?? {}
+  return useQuery(
+    { ...getMeDevicesQueryOptions<TData, TError>(clientOptions), ...queryOptions },
+    queryClient,
+  )
+}
+
+export function useSuspenseMeDevices<
+  TData = Awaited<
+    ReturnType<typeof parseResponse<Awaited<ReturnType<typeof client.me.devices.$get>>>>
+  >,
+  TError = DefaultError,
+>(
+  options?: {
+    query?: Omit<
+      UseSuspenseQueryOptions<
+        Awaited<
+          ReturnType<typeof parseResponse<Awaited<ReturnType<typeof client.me.devices.$get>>>>
+        >,
+        TError,
+        TData,
+        ReturnType<typeof getMeDevicesQueryKey>
+      >,
+      'queryKey' | 'queryFn'
+    >
+    options?: ClientRequestOptions
+  },
+  queryClient?: QueryClient,
+) {
+  const { query: queryOptions, options: clientOptions } = options ?? {}
+  return useSuspenseQuery(
+    { ...getMeDevicesQueryOptions<TData, TError>(clientOptions), ...queryOptions },
+    queryClient,
+  )
+}
+
+export function getDeleteMeDevicesMutationKey() {
+  return ['me', '/me/devices', 'DELETE'] as const
+}
+
+export function getDeleteMeDevicesMutationOptions<TError = DefaultError, TOnMutateResult = unknown>(
+  options?: ClientRequestOptions,
+) {
+  return mutationOptions<
+    | Awaited<
+        ReturnType<typeof parseResponse<Awaited<ReturnType<typeof client.me.devices.$delete>>>>
+      >
+    | undefined,
+    TError,
+    void,
+    TOnMutateResult
+  >({
+    mutationKey: getDeleteMeDevicesMutationKey(),
+    async mutationFn() {
+      return parseResponse(client.me.devices.$delete(undefined, options))
+    },
+  })
+}
+
+export function useDeleteMeDevices<TError = DefaultError, TOnMutateResult = unknown>(
+  options?: {
+    mutation?: Omit<
+      UseMutationOptions<
+        | Awaited<
+            ReturnType<typeof parseResponse<Awaited<ReturnType<typeof client.me.devices.$delete>>>>
+          >
+        | undefined,
+        TError,
+        void,
+        TOnMutateResult
+      >,
+      'mutationFn'
+    >
+    options?: ClientRequestOptions
+  },
+  queryClient?: QueryClient,
+) {
+  const { mutation: mutationOptions, options: clientOptions } = options ?? {}
+  const mutationDefaults = getDeleteMeDevicesMutationOptions<TError, TOnMutateResult>(clientOptions)
+  return useMutation(
+    {
+      ...mutationOptions,
+      ...mutationDefaults,
+      mutationKey: mutationOptions?.mutationKey ?? mutationDefaults.mutationKey,
+    },
+    queryClient,
+  )
+}
+
+export function getDeleteMeDevicesIdMutationKey() {
+  return ['me', '/me/devices/:id', 'DELETE'] as const
+}
+
+export function getDeleteMeDevicesIdMutationOptions<
+  TError = DefaultError,
+  TOnMutateResult = unknown,
+>(options?: ClientRequestOptions) {
+  return mutationOptions<
+    | Awaited<
+        ReturnType<
+          typeof parseResponse<Awaited<ReturnType<(typeof client.me.devices)[':id']['$delete']>>>
+        >
+      >
+    | undefined,
+    TError,
+    InferRequestType<(typeof client.me.devices)[':id']['$delete']>,
+    TOnMutateResult
+  >({
+    mutationKey: getDeleteMeDevicesIdMutationKey(),
+    async mutationFn(args: InferRequestType<(typeof client.me.devices)[':id']['$delete']>) {
+      return parseResponse(client.me.devices[':id'].$delete(args, options))
+    },
+  })
+}
+
+export function useDeleteMeDevicesId<TError = DefaultError, TOnMutateResult = unknown>(
+  options?: {
+    mutation?: Omit<
+      UseMutationOptions<
+        | Awaited<
+            ReturnType<
+              typeof parseResponse<
+                Awaited<ReturnType<(typeof client.me.devices)[':id']['$delete']>>
+              >
+            >
+          >
+        | undefined,
+        TError,
+        InferRequestType<(typeof client.me.devices)[':id']['$delete']>,
+        TOnMutateResult
+      >,
+      'mutationFn'
+    >
+    options?: ClientRequestOptions
+  },
+  queryClient?: QueryClient,
+) {
+  const { mutation: mutationOptions, options: clientOptions } = options ?? {}
+  const mutationDefaults = getDeleteMeDevicesIdMutationOptions<TError, TOnMutateResult>(
+    clientOptions,
+  )
+  return useMutation(
+    {
+      ...mutationOptions,
+      ...mutationDefaults,
+      mutationKey: mutationOptions?.mutationKey ?? mutationDefaults.mutationKey,
+    },
+    queryClient,
+  )
+}
+
 export function getPutMeTotpMutationKey() {
   return ['me', '/me/totp', 'PUT'] as const
 }

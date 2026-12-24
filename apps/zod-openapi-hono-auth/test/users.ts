@@ -16,6 +16,8 @@ type SignUpInput = {
   readonly email: string
   /** 平文のパスワード */
   readonly password: string
+  /** 登録に使ったブラウザの User-Agent。省略すると、送ってこなかったことにする */
+  readonly userAgent?: string
 }
 
 /** 登録のリンク（24 時間）のトークンを作る。メールで届くはずのもの。 */
@@ -32,7 +34,12 @@ export async function requestSignUp(email: string) {
 /** メールのリンクから登録を終える。同時にログインもする。 */
 export async function signUp(input: SignUpInput) {
   const token = await requestSignUp(input.email)
-  return UserUseCase.createUser({ token, name: input.name, password: input.password })
+  return UserUseCase.createUser({
+    token,
+    name: input.name,
+    password: input.password,
+    userAgent: input.userAgent,
+  })
 }
 
 /**

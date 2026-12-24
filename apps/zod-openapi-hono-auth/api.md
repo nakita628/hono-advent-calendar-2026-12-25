@@ -39,7 +39,7 @@ curl http://localhost:8787/api/email-verifications \
 
 応答はいつも 202 で、何かを調べる前に返す。応答の内容からも、かかった時間からも、その
 アドレスが登録済みかどうかは分からない。登録済みのアドレスには、そのことを知らせるメール
-（リンク無し）を送る。
+（リンク無し）を送る。同じ宛先へ送るのは 1 分に 5 通まで。
 
 > Body parameter
 
@@ -262,7 +262,7 @@ curl http://localhost:8787/api/password-resets \
 メールで送る。`PUT /api/password` がリンクのトークンで新しいパスワードを設定する（30 分）。
 
 応答はいつも 202 で、何かを調べる前に返す。応答の内容からも、かかった時間からも、その
-アドレスが登録済みかどうかは分からない。
+アドレスが登録済みかどうかは分からない。同じ宛先へ送るのは 1 分に 5 通まで。
 
 > Body parameter
 
@@ -451,7 +451,8 @@ curl http://localhost:8787/api/session \
 
 メールアドレスとパスワードでログインする（アクセストークンとリフレッシュトークンの Cookie を
 付ける）。ユーザーが 2 段階認証を有効にしていれば、応答は 202 になり、
-`POST /api/session/second-factor` がログインを終える。
+`POST /api/session/second-factor` がログインを終える。同じアドレスへの試行は 1 分に 10 回までで、
+登録されていないアドレスも同じように数える（429）。
 
 > Body parameter
 
@@ -521,6 +522,18 @@ curl http://localhost:8787/api/session \
 }
 ```
 
+> 429 Response
+
+```json
+{
+  "type": "/problems/too-many-requests",
+  "title": "Too Many Requests",
+  "status": 429,
+  "detail": "コードの間違いが続いたため、しばらく受け付けません。時間をおいてやり直してください。",
+  "instance": "/api/session/second-factor"
+}
+```
+
 > 500 Response
 
 ```json
@@ -541,6 +554,7 @@ curl http://localhost:8787/api/session \
 |202|Accepted|202 Accepted。ログインの 1 段階目は通ったが、ユーザーは 2 段階認証を有効にしている。ログインの<br>Cookie はまだ付けない。2 段階目のトークンを HttpOnly の Cookie（`__Host-second_factor_token`、<br>10 分）で渡し、`POST /api/session/second-factor` がそれを使ってログインを終える。|[SecondFactorChallenge](#schemasecondfactorchallenge)|
 |401|Unauthorized|401 Unauthorized（`application/problem+json`）。|[UnauthorizedProblem](#schemaunauthorizedproblem)|
 |422|Unprocessable Entity|422 Unprocessable Entity（`application/problem+json`）。defaultHook が返す。|[ValidationProblem](#schemavalidationproblem)|
+|429|Too Many Requests|429 Too Many Requests（`application/problem+json`）。15 分のうちに 5 回コードを間違えて 2 段階目が<br>ロックされているか、同じアドレスへのログインの試行が 1 分に 10 回を超えた。待つ秒数は handler が<br>`Retry-After` ヘッダーに入れる。|[TooManyRequestsProblem](#schematoomanyrequestsproblem)|
 |500|Internal Server Error|500 Internal Server Error（`application/problem+json`）。app.onError が返す。|[InternalServerProblem](#schemainternalserverproblem)|
 
 ### Response Headers
@@ -733,7 +747,7 @@ curl http://localhost:8787/api/session/second-factor \
 |201|Created|201 Created。ログインしたばかりのユーザーを返す。トークンは本文に入れない。アクセストークンと<br>リフレッシュトークンは HttpOnly の Cookie（`__Host-access_token` と `__Host-refresh_token`）で<br>渡す。|[User](#schemauser)|
 |401|Unauthorized|401 Unauthorized（`application/problem+json`）。|[UnauthorizedProblem](#schemaunauthorizedproblem)|
 |422|Unprocessable Entity|422 Unprocessable Entity（`application/problem+json`）。defaultHook が返す。|[ValidationProblem](#schemavalidationproblem)|
-|429|Too Many Requests|429 Too Many Requests（`application/problem+json`）。15 分のうちに 5 回コードを間違えると、<br>そのユーザーの 2 段階目をロックする。残りの秒数は handler が `Retry-After` ヘッダーに入れる。|[TooManyRequestsProblem](#schematoomanyrequestsproblem)|
+|429|Too Many Requests|429 Too Many Requests（`application/problem+json`）。15 分のうちに 5 回コードを間違えて 2 段階目が<br>ロックされているか、同じアドレスへのログインの試行が 1 分に 10 回を超えた。待つ秒数は handler が<br>`Retry-After` ヘッダーに入れる。|[TooManyRequestsProblem](#schematoomanyrequestsproblem)|
 |500|Internal Server Error|500 Internal Server Error（`application/problem+json`）。app.onError が返す。|[InternalServerProblem](#schemainternalserverproblem)|
 
 ### Response Headers
@@ -869,6 +883,220 @@ curl http://localhost:8787/api/me \
 |---|---|---|---|
 |204|No Content|204 No Content。本文は無い。|None|
 |401|Unauthorized|401 Unauthorized（`application/problem+json`）。|[UnauthorizedProblem](#schemaunauthorizedproblem)|
+|500|Internal Server Error|500 Internal Server Error（`application/problem+json`）。app.onError が返す。|[InternalServerProblem](#schemainternalserverproblem)|
+
+<aside class="warning">
+To perform this operation, you must be authenticated by means of one of the following methods:
+SessionCookieAuth
+</aside>
+
+## readMeDevices
+
+<a id="opIdreadMeDevices"></a>
+
+> Code samples
+
+```bash
+curl http://localhost:8787/api/me/devices \
+  -H 'Accept: application/json' \
+  -H "Cookie: __Host-access_token=${API_KEY}"
+```
+
+`GET /me/devices`
+
+ログイン中の端末の一覧を、最後に使った順に返す。期限の切れたログインは入らない。
+
+> Example responses
+
+> 200 Response
+
+```json
+[
+  {
+    "id": "rf9a2b3c4d5e6f7g8h9i0j1k",
+    "name": "Chrome（macOS）",
+    "createdAt": "2026-12-01T00:00:00.000Z",
+    "lastUsedAt": "2026-12-02T00:00:00.000Z",
+    "current": true
+  }
+]
+```
+
+> 401 Response
+
+```json
+{
+  "type": "/problems/unauthorized",
+  "title": "Unauthorized",
+  "status": 401,
+  "detail": "ログインしていません。",
+  "instance": "/api/me"
+}
+```
+
+> 500 Response
+
+```json
+{
+  "type": "/problems/internal-server-error",
+  "title": "Internal Server Error",
+  "status": 500,
+  "detail": "予期しないエラーが発生しました。",
+  "instance": "/api/me"
+}
+```
+
+<h3 id="readmedevices-responses">Responses</h3>
+
+|Status|Meaning|Description|Schema|
+|---|---|---|---|
+|200|OK|200 OK。ログイン中の端末の一覧を返す。|[DeviceList](#schemadevicelist)|
+|401|Unauthorized|401 Unauthorized（`application/problem+json`）。|[UnauthorizedProblem](#schemaunauthorizedproblem)|
+|500|Internal Server Error|500 Internal Server Error（`application/problem+json`）。app.onError が返す。|[InternalServerProblem](#schemainternalserverproblem)|
+
+### Response Headers
+
+|Status|Header|Type|Format|Description|
+|---|---|---|---|---|
+|200|Cache-Control|string||1 人のユーザーのための応答なので、キャッシュさせない|
+
+<aside class="warning">
+To perform this operation, you must be authenticated by means of one of the following methods:
+SessionCookieAuth
+</aside>
+
+## deleteMeOtherDevices
+
+<a id="opIddeleteMeOtherDevices"></a>
+
+> Code samples
+
+```bash
+curl http://localhost:8787/api/me/devices \
+  -X DELETE \
+  -H 'Accept: application/problem+json' \
+  -H "Cookie: __Host-access_token=${API_KEY}"
+```
+
+`DELETE /me/devices`
+
+この端末を除く、すべての端末をログアウトさせる。ほかに端末が無くても成功する。ログアウトさせた
+端末は、アクセストークンの期限（最長 5 分）が来るとログインし直しになる。
+
+> Example responses
+
+> 401 Response
+
+```json
+{
+  "type": "/problems/unauthorized",
+  "title": "Unauthorized",
+  "status": 401,
+  "detail": "ログインしていません。",
+  "instance": "/api/me"
+}
+```
+
+> 500 Response
+
+```json
+{
+  "type": "/problems/internal-server-error",
+  "title": "Internal Server Error",
+  "status": 500,
+  "detail": "予期しないエラーが発生しました。",
+  "instance": "/api/me"
+}
+```
+
+<h3 id="deletemeotherdevices-responses">Responses</h3>
+
+|Status|Meaning|Description|Schema|
+|---|---|---|---|
+|204|No Content|204 No Content。本文は無い。|None|
+|401|Unauthorized|401 Unauthorized（`application/problem+json`）。|[UnauthorizedProblem](#schemaunauthorizedproblem)|
+|500|Internal Server Error|500 Internal Server Error（`application/problem+json`）。app.onError が返す。|[InternalServerProblem](#schemainternalserverproblem)|
+
+<aside class="warning">
+To perform this operation, you must be authenticated by means of one of the following methods:
+SessionCookieAuth
+</aside>
+
+## deleteMeDevice
+
+<a id="opIddeleteMeDevice"></a>
+
+> Code samples
+
+```bash
+curl http://localhost:8787/api/me/devices/rf9a2b3c4d5e6f7g8h9i0j1k \
+  -X DELETE \
+  -H 'Accept: application/problem+json' \
+  -H "Cookie: __Host-access_token=${API_KEY}"
+```
+
+`DELETE /me/devices/{id}`
+
+選んだ端末をログアウトさせる。ほかの人の端末や、もう無い端末の ID を送っても何も起きない
+（204）。ログアウトさせた端末は、アクセストークンの期限（最長 5 分）が来るとログインし直しになる。
+
+<h3 id="deletemedevice-parameters">Parameters</h3>
+
+|Name|In|Type|Required|Description|
+|---|---|---|---|---|
+|id|path|[DeviceId](#schemadeviceid)|true|ログアウトさせる端末の ID|
+
+> Example responses
+
+> 401 Response
+
+```json
+{
+  "type": "/problems/unauthorized",
+  "title": "Unauthorized",
+  "status": 401,
+  "detail": "ログインしていません。",
+  "instance": "/api/me"
+}
+```
+
+> 422 Response
+
+```json
+{
+  "type": "/problems/validation-failed",
+  "title": "Validation Failed",
+  "status": 422,
+  "detail": "リクエストの検証に失敗しました。問題のある項目は `errors` を見てください。",
+  "instance": "/api/users",
+  "errors": [
+    {
+      "field": "email",
+      "message": "メールアドレスの形式が正しくありません"
+    }
+  ]
+}
+```
+
+> 500 Response
+
+```json
+{
+  "type": "/problems/internal-server-error",
+  "title": "Internal Server Error",
+  "status": 500,
+  "detail": "予期しないエラーが発生しました。",
+  "instance": "/api/me"
+}
+```
+
+<h3 id="deletemedevice-responses">Responses</h3>
+
+|Status|Meaning|Description|Schema|
+|---|---|---|---|
+|204|No Content|204 No Content。本文は無い。|None|
+|401|Unauthorized|401 Unauthorized（`application/problem+json`）。|[UnauthorizedProblem](#schemaunauthorizedproblem)|
+|422|Unprocessable Entity|422 Unprocessable Entity（`application/problem+json`）。defaultHook が返す。|[ValidationProblem](#schemavalidationproblem)|
 |500|Internal Server Error|500 Internal Server Error（`application/problem+json`）。app.onError が返す。|[InternalServerProblem](#schemainternalserverproblem)|
 
 <aside class="warning">
@@ -1214,7 +1442,7 @@ curl http://localhost:8787/api/me/totp \
 |403|Forbidden|403 Forbidden（`application/problem+json`）。|[ForbiddenProblem](#schemaforbiddenproblem)|
 |409|Conflict|409 Conflict（`application/problem+json`）。|[ConflictProblem](#schemaconflictproblem)|
 |422|Unprocessable Entity|422 Unprocessable Entity（`application/problem+json`）。defaultHook が返す。|[ValidationProblem](#schemavalidationproblem)|
-|429|Too Many Requests|429 Too Many Requests（`application/problem+json`）。15 分のうちに 5 回コードを間違えると、<br>そのユーザーの 2 段階目をロックする。残りの秒数は handler が `Retry-After` ヘッダーに入れる。|[TooManyRequestsProblem](#schematoomanyrequestsproblem)|
+|429|Too Many Requests|429 Too Many Requests（`application/problem+json`）。15 分のうちに 5 回コードを間違えて 2 段階目が<br>ロックされているか、同じアドレスへのログインの試行が 1 分に 10 回を超えた。待つ秒数は handler が<br>`Retry-After` ヘッダーに入れる。|[TooManyRequestsProblem](#schematoomanyrequestsproblem)|
 |500|Internal Server Error|500 Internal Server Error（`application/problem+json`）。app.onError が返す。|[InternalServerProblem](#schemainternalserverproblem)|
 
 <aside class="warning">
@@ -1967,6 +2195,43 @@ This operation does not require authentication
 |---|---|
 |secondFactor|totp|
 
+<h2 id="tocS_TooManyRequestsProblem">TooManyRequestsProblem</h2>
+<!-- backwards compatibility -->
+<a id="schematoomanyrequestsproblem"></a>
+<a id="schema_TooManyRequestsProblem"></a>
+<a id="tocStoomanyrequestsproblem"></a>
+<a id="tocstoomanyrequestsproblem"></a>
+
+```json
+{
+  "type": "/problems/too-many-requests",
+  "title": "Too Many Requests",
+  "status": 429,
+  "detail": "コードの間違いが続いたため、しばらく受け付けません。時間をおいてやり直してください。",
+  "instance": "/api/session/second-factor"
+}
+```
+
+試行が多すぎるときの problem details（RFC 9457）。
+
+### Properties
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|type|string|true|none|問題の種類の識別子（相対 URI 参照）|
+|title|string|true|none|問題の種類の短い要約|
+|status|number|true|none|HTTP のステータスコード（RFC 9457 に従って本文にも入れる）|
+|detail|string|true|none|今回の問題の説明|
+|instance|string|true|none|今回の問題の URI 参照（リクエストのパス）|
+
+#### Enumerated Values
+
+|Property|Value|
+|---|---|
+|type|/problems/too-many-requests|
+|title|Too Many Requests|
+|status|429|
+
 <h2 id="tocS_Password">Password</h2>
 <!-- backwards compatibility -->
 <a id="schemapassword"></a>
@@ -2018,43 +2283,6 @@ This operation does not require authentication
 GitHub・Google）を通り、2 段階目を待っていることを表す。有効期限は 10 分で、HttpOnly の Cookie で
 だけ運ばれる。これだけではログインにならない。`typ` と `aud` がほかのトークンと違う。
 
-<h2 id="tocS_TooManyRequestsProblem">TooManyRequestsProblem</h2>
-<!-- backwards compatibility -->
-<a id="schematoomanyrequestsproblem"></a>
-<a id="schema_TooManyRequestsProblem"></a>
-<a id="tocStoomanyrequestsproblem"></a>
-<a id="tocstoomanyrequestsproblem"></a>
-
-```json
-{
-  "type": "/problems/too-many-requests",
-  "title": "Too Many Requests",
-  "status": 429,
-  "detail": "コードの間違いが続いたため、しばらく受け付けません。時間をおいてやり直してください。",
-  "instance": "/api/session/second-factor"
-}
-```
-
-間違ったコードが多すぎるときの problem details（RFC 9457）。
-
-### Properties
-
-|Name|Type|Required|Restrictions|Description|
-|---|---|---|---|---|
-|type|string|true|none|問題の種類の識別子（相対 URI 参照）|
-|title|string|true|none|問題の種類の短い要約|
-|status|number|true|none|HTTP のステータスコード（RFC 9457 に従って本文にも入れる）|
-|detail|string|true|none|今回の問題の説明|
-|instance|string|true|none|今回の問題の URI 参照（リクエストのパス）|
-
-#### Enumerated Values
-
-|Property|Value|
-|---|---|
-|type|/problems/too-many-requests|
-|title|Too Many Requests|
-|status|429|
-
 <h2 id="tocS_SecondFactorCode">SecondFactorCode</h2>
 <!-- backwards compatibility -->
 <a id="schemasecondfactorcode"></a>
@@ -2103,6 +2331,69 @@ zod が前後の空白を除き、大文字にする。
 
 リフレッシュトークン: EdDSA で署名した JWT（`typ: rt+jwt`）。1 回のログイン（`sid`）と、その
 ログインの中の 1 つのトークン（`jti`）を指す。HttpOnly の Cookie でだけ運ばれる。
+
+<h2 id="tocS_DeviceId">DeviceId</h2>
+<!-- backwards compatibility -->
+<a id="schemadeviceid"></a>
+<a id="schema_DeviceId"></a>
+<a id="tocSdeviceid"></a>
+<a id="tocsdeviceid"></a>
+
+```json
+"rf9a2b3c4d5e6f7g8h9i0j1k"
+```
+
+ログイン中の端末の ID（サーバーが発行する cuid2）。
+
+<h2 id="tocS_Device">Device</h2>
+<!-- backwards compatibility -->
+<a id="schemadevice"></a>
+<a id="schema_Device"></a>
+<a id="tocSdevice"></a>
+<a id="tocsdevice"></a>
+
+```json
+{
+  "id": "rf9a2b3c4d5e6f7g8h9i0j1k",
+  "name": "Chrome（macOS）",
+  "createdAt": "2026-12-01T00:00:00.000Z",
+  "lastUsedAt": "2026-12-02T00:00:00.000Z",
+  "current": true
+}
+```
+
+ログイン中の端末。ログイン 1 回を 1 台と数えるので、同じ機械でもブラウザが違えば別の端末になる。
+
+### Properties
+
+|Name|Type|Required|Restrictions|Description|
+|---|---|---|---|---|
+|id|object|true|none|端末 ID|
+|name|string|true|none|ブラウザと OS の名前（User-Agent から作る。分からなければ「不明な端末」）|
+|createdAt|string(date-time)|true|none|ログインした日時（ISO 8601）|
+|lastUsedAt|string(date-time)|true|none|最後に使った日時（ISO 8601）|
+|current|boolean|true|none|この端末か|
+
+<h2 id="tocS_DeviceList">DeviceList</h2>
+<!-- backwards compatibility -->
+<a id="schemadevicelist"></a>
+<a id="schema_DeviceList"></a>
+<a id="tocSdevicelist"></a>
+<a id="tocsdevicelist"></a>
+
+```json
+[
+  {
+    "id": "rf9a2b3c4d5e6f7g8h9i0j1k",
+    "name": "Chrome（macOS）",
+    "createdAt": "2026-12-01T00:00:00.000Z",
+    "lastUsedAt": "2026-12-02T00:00:00.000Z",
+    "current": true
+  }
+]
+```
+
+ログイン中の端末の一覧（最後に使った順）。
 
 <h2 id="tocS_TotpSecret">TotpSecret</h2>
 <!-- backwards compatibility -->

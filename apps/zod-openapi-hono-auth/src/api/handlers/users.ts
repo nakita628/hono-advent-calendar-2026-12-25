@@ -1,8 +1,14 @@
 import type { RouteHandler } from '@hono/zod-openapi'
+import { setCookie } from 'hono/cookie'
 
+import {
+  ACCESS_TOKEN_COOKIE,
+  ACCESS_TOKEN_MAX_AGE,
+  REFRESH_TOKEN_COOKIE,
+  REFRESH_TOKEN_MAX_AGE,
+} from '@/api/constants'
 import { ConflictError, UnauthorizedError } from '@/api/errors'
 import type { Env } from '@/api/lib'
-import { setSessionCookies } from '@/api/lib'
 import type { postUsersRoute } from '@/api/routes'
 import { UserSchema } from '@/api/routes'
 import * as UserUseCase from '@/api/usecases'
@@ -25,8 +31,24 @@ export const postUsersRouteHandler: RouteHandler<typeof postUsersRoute, Env> = a
       token: data.token,
       name: data.name,
       password: data.password,
+      userAgent: c.var.userAgent,
     })
-    setSessionCookies(c, session)
+    setCookie(c, ACCESS_TOKEN_COOKIE, session.accessToken, {
+      prefix: 'host',
+      httpOnly: true,
+      secure: true,
+      sameSite: 'Strict',
+      path: '/',
+      maxAge: ACCESS_TOKEN_MAX_AGE,
+    })
+    setCookie(c, REFRESH_TOKEN_COOKIE, session.refreshToken, {
+      prefix: 'host',
+      httpOnly: true,
+      secure: true,
+      sameSite: 'Strict',
+      path: '/',
+      maxAge: REFRESH_TOKEN_MAX_AGE,
+    })
     return c.json(UserSchema.parse(session.user), 201, { 'Cache-Control': 'no-store' })
   } catch (error) {
     if (error instanceof UnauthorizedError) {

@@ -217,9 +217,18 @@ catalogs:
 overrides:
   vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
 
+pnpmfileChecksum: sha256-R7mZAd2o3kjbaKOXemxglogHuLIWVOhhK6hd4sP0SR0=
+
 importers:
 
-  .: {}
+  .:
+    devDependencies:
+      typedoc:
+        specifier: ^0.28.20
+        version: 0.28.20
+      typedoc-plugin-mermaid:
+        specifier: ^1.12.0
+        version: 1.12.0(typedoc@0.28.20)
 
   apps/zod-openapi-hono-auth:
     dependencies:
@@ -238,9 +247,12 @@ importers:
       bcryptjs:
         specifier: ^3.0.3
         version: 3.0.3
+      bowser:
+        specifier: ^2.15.1
+        version: 2.15.1
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@electric-sql/pglite@0.4.3)(effect@4.2.1)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.3)(effect@4.2.1)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7)
       hono:
         specifier: ^4.13.23
         version: 4.13.27
@@ -319,10 +331,10 @@ importers:
         version: 1.0.0-rc.7(@types/node@26.6.12)
       drizzle-kit:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(@electric-sql/pglite@0.4.3)(effect@4.2.1)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7))
+        version: 1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.3)(effect@4.2.1)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7))
       hekireki:
         specifier: ^0.65.0
-        version: 0.65.0(@electric-sql/pglite@0.4.3)(hono-takibi@0.35.27(@types/node@26.6.12)(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12)))(@typespec/openapi@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12))(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12))))(openapi-types@13.1.1)(redis@6.4.0)(vite-plus@1.8.0(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.1)(typescript@7.0.2)(yaml@2.9.1)))(magicast@0.5.5)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(prisma@8.1.0-dev.9(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(redis@6.4.0)(typescript@7.0.2)(valibot@1.4.2(typescript@7.0.2))(vite-plus@1.8.0(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.1)(typescript@7.0.2)(yaml@2.9.1))
+        version: 0.65.0(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.3)(hono-takibi@0.35.27(@types/node@26.6.12)(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12)))(@typespec/openapi@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12))(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12))))(openapi-types@13.1.1)(redis@6.4.0)(vite-plus@1.8.0(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.1)(typescript@7.0.2)(yaml@2.9.1)))(magicast@0.5.5)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(prisma@8.1.0-dev.9(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(redis@6.4.0)(typescript@7.0.2)(valibot@1.4.2(typescript@7.0.2))(vite-plus@1.8.0(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.1)(typescript@7.0.2)(yaml@2.9.1))
       hono-takibi:
         specifier: ^0.35.25
         version: 0.35.27(@types/node@26.6.12)(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12)))(@typespec/openapi@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12))(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12))))(openapi-types@13.1.1)(redis@6.4.0)(vite-plus@1.8.0(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.1)(typescript@7.0.2)(yaml@2.9.1))
@@ -356,9 +368,12 @@ importers:
       bcryptjs:
         specifier: ^3.0.3
         version: 3.0.3
+      bowser:
+        specifier: ^2.15.1
+        version: 2.15.1
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@electric-sql/pglite@0.4.3)(effect@4.2.1)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.3)(effect@4.2.1)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7)
       effect:
         specifier: ^4.2.1
         version: 4.2.1
@@ -399,9 +414,6 @@ importers:
       '@packages/tsconfig':
         specifier: workspace:*
         version: link:../../packages/tsconfig
-      '@playwright/test':
-        specifier: ^1.66.1
-        version: 1.66.1
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))
@@ -443,16 +455,13 @@ importers:
         version: 1.0.0-rc.7(@types/node@26.6.12)
       drizzle-kit:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(@electric-sql/pglite@0.4.3)(effect@4.2.1)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7))
+        version: 1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.3)(effect@4.2.1)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7))
       hekireki:
         specifier: ^0.65.0
-        version: 0.65.0(@electric-sql/pglite@0.4.3)(hono-takibi@0.35.27(@types/node@26.6.12)(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12)))(@typespec/openapi@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12))(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12))))(openapi-types@13.1.1)(redis@6.4.0)(vite-plus@1.8.0(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.1)(typescript@7.0.2)(yaml@2.9.1)))(magicast@0.5.5)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(prisma@8.1.0-dev.9(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(redis@6.4.0)(typescript@7.0.2)(valibot@1.4.2(typescript@7.0.2))(vite-plus@1.8.0(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.1)(typescript@7.0.2)(yaml@2.9.1))
+        version: 0.65.0(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.3)(hono-takibi@0.35.27(@types/node@26.6.12)(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12)))(@typespec/openapi@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12))(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12))))(openapi-types@13.1.1)(redis@6.4.0)(vite-plus@1.8.0(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.1)(typescript@7.0.2)(yaml@2.9.1)))(magicast@0.5.5)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(prisma@8.1.0-dev.9(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(redis@6.4.0)(typescript@7.0.2)(valibot@1.4.2(typescript@7.0.2))(vite-plus@1.8.0(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.1)(typescript@7.0.2)(yaml@2.9.1))
       hono-takibi:
         specifier: ^0.35.25
         version: 0.35.27(@types/node@26.6.12)(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12)))(@typespec/openapi@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12))(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12))))(openapi-types@13.1.1)(redis@6.4.0)(vite-plus@1.8.0(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.1)(typescript@7.0.2)(yaml@2.9.1))
-      miniflare:
-        specifier: 5.20261129.0-beta
-        version: 5.20261129.0-beta(@types/node@26.6.12)
       prisma:
         specifier: 8.1.0-dev.9
         version: 8.1.0-dev.9(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2)
@@ -489,9 +498,12 @@ importers:
       bcryptjs:
         specifier: ^3.0.3
         version: 3.0.3
+      bowser:
+        specifier: ^2.15.1
+        version: 2.15.1
       drizzle-orm:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(@electric-sql/pglite@0.4.3)(effect@4.2.1)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7)
+        version: 1.0.0-rc.5(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.3)(effect@4.2.1)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7)
       hono:
         specifier: ^4.13.23
         version: 4.13.27
@@ -573,10 +585,10 @@ importers:
         version: 1.0.0-rc.7(@types/node@26.6.12)
       drizzle-kit:
         specifier: 1.0.0-rc.5
-        version: 1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(@electric-sql/pglite@0.4.3)(effect@4.2.1)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7))
+        version: 1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.3)(effect@4.2.1)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7))
       hekireki:
         specifier: ^0.65.0
-        version: 0.65.0(@electric-sql/pglite@0.4.3)(hono-takibi@0.35.27(@types/node@26.6.12)(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12)))(@typespec/openapi@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12))(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12))))(openapi-types@13.1.1)(redis@6.4.0)(vite-plus@1.8.0(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.1)(typescript@7.0.2)(yaml@2.9.1)))(magicast@0.5.5)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(prisma@8.1.0-dev.9(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(redis@6.4.0)(typescript@7.0.2)(valibot@1.4.2(typescript@7.0.2))(vite-plus@1.8.0(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.1)(typescript@7.0.2)(yaml@2.9.1))
+        version: 0.65.0(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.3)(hono-takibi@0.35.27(@types/node@26.6.12)(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12)))(@typespec/openapi@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12))(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12))))(openapi-types@13.1.1)(redis@6.4.0)(vite-plus@1.8.0(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.1)(typescript@7.0.2)(yaml@2.9.1)))(magicast@0.5.5)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(prisma@8.1.0-dev.9(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(redis@6.4.0)(typescript@7.0.2)(valibot@1.4.2(typescript@7.0.2))(vite-plus@1.8.0(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.1)(typescript@7.0.2)(yaml@2.9.1))
       hono-takibi:
         specifier: ^0.35.25
         version: 0.35.27(@types/node@26.6.12)(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12)))(@typespec/openapi@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12))(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12))))(openapi-types@13.1.1)(redis@6.4.0)(vite-plus@1.8.0(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.1)(typescript@7.0.2)(yaml@2.9.1))
@@ -589,6 +601,69 @@ importers:
       vite-plus:
         specifier: 'catalog:'
         version: 1.8.0(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.1)(typescript@7.0.2)(yaml@2.9.1)
+
+  e2e:
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: ^5.20261217.1
+        version: 5.20261217.1
+      '@packages/tsconfig':
+        specifier: workspace:*
+        version: link:../packages/tsconfig
+      '@playwright/test':
+        specifier: ^1.66.1
+        version: 1.66.1
+      '@types/istanbul-lib-coverage':
+        specifier: ^2.0.6
+        version: 2.0.6
+      '@types/istanbul-lib-instrument':
+        specifier: ^1.7.8
+        version: 1.7.8
+      '@types/istanbul-lib-report':
+        specifier: ^3.0.3
+        version: 3.0.3
+      '@types/istanbul-reports':
+        specifier: ^3.0.4
+        version: 3.0.4
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
+      istanbul-lib-coverage:
+        specifier: ^3.2.2
+        version: 3.2.2
+      istanbul-lib-instrument:
+        specifier: ^6.0.3
+        version: 6.0.3(supports-color@10.2.2)
+      istanbul-lib-report:
+        specifier: ^3.0.1
+        version: 3.0.1
+      istanbul-reports:
+        specifier: ^3.2.0
+        version: 3.2.0
+      jose:
+        specifier: ^6.3.1
+        version: 6.3.1
+      miniflare:
+        specifier: 5.20261129.0-beta
+        version: 5.20261129.0-beta(@types/node@26.6.12)
+      otpauth:
+        specifier: ^9.6.0
+        version: 9.6.0
+      sharp:
+        specifier: ^0.35.5
+        version: 0.35.5(@types/node@26.6.12)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vite:
+        specifier: npm:@voidzero-dev/vite-plus-core@8.3.8001
+        version: '@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1)'
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.8.0(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.1)(typescript@7.0.2)(yaml@2.9.1)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/tsconfig: {}
 
@@ -826,6 +901,9 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@cloudflare/workers-types@5.20261217.1':
+    resolution: {integrity: sha512-0Mav2trcrOoKasQhMZ23WjvmwMMRGfM2obbKsn24dWEq6i/75pZHy/4qNLkqrPQZjNG1N02o3zZokwbw74Zdqg==}
+
   '@corvu/utils@0.4.2':
     resolution: {integrity: sha512-Ox2kYyxy7NoXdKWdHeDEjZxClwzO4SKM8plAaVwmAJPxHMqA0rLOoAsa+hBDwRLpctf+ZRnAd/ykguuJidnaTA==}
     peerDependencies:
@@ -890,6 +968,9 @@ packages:
 
   '@floating-ui/utils@0.2.13':
     resolution: {integrity: sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg==}
+
+  '@gerrit0/mini-shiki@3.23.0':
+    resolution: {integrity: sha512-bEMORlG0cqdjVyCEuU0cDQbORWX+kYCeo0kV1lbxF5bt4r7SID2l9bqsxJEM0zndaxpOUT7riCyIVEuqq/Ynxg==}
 
   '@hono/node-server@2.1.13':
     resolution: {integrity: sha512-/GunSCimhJKMmv3jREzs5qk1DlWxjETtyxlqsQBSEsG7LUUeVpD2VEwrDsCqU4jdedRodnhJpOHW/64iugnQiw==}
@@ -1140,6 +1221,10 @@ packages:
   '@isaacs/fs-minipass@4.0.1':
     resolution: {integrity: sha512-wgm9Ehl2jpeqP3zw/7mo3kRHFp5MEDhqAdwy1fTGkHAwnkGOVsgpvQhL8B5n1qlb01jV3n/bI0ZfZp5lWA1k4w==}
     engines: {node: '>=18.0.0'}
+
+  '@istanbuljs/schema@0.1.6':
+    resolution: {integrity: sha512-+Sg6GCR/wy1oSmQDFq4LQDAhm3ETKnorxN+y5nbLULOR3P0c14f2Wurzj3/xqPXtasLFfHd5iRFQ7AJt4KH2cw==}
+    engines: {node: '>=8'}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -2494,6 +2579,21 @@ packages:
     resolution: {integrity: sha512-rZXKK++qjr9Lu2/LSosY816lCghKKWv6OP5wGPYQRaLf1b3uStu8C1H6bw6BbXbn7ED7XIhK4ah7IM/qKscJDg==}
     engines: {node: '>=22'}
 
+  '@shikijs/engine-oniguruma@3.23.0':
+    resolution: {integrity: sha512-1nWINwKXxKKLqPibT5f4pAFLej9oZzQTsby8942OTlsJzOBZ0MWKiwzMsd+jhzu8YPCHAswGnnN1YtQfirL35g==}
+
+  '@shikijs/langs@3.23.0':
+    resolution: {integrity: sha512-2Ep4W3Re5aB1/62RSYQInK9mM3HsLeB91cHqznAJMuylqjzNVAVCMnNWRHFtcNHXsoNRayP9z1qj4Sq3nMqYXg==}
+
+  '@shikijs/themes@3.23.0':
+    resolution: {integrity: sha512-5qySYa1ZgAT18HR/ypENL9cUSGOeI2x+4IvYJu4JgVJdizn6kG4ia5Q1jDEOi7gTbN4RbuYtmHh0W3eccOrjMA==}
+
+  '@shikijs/types@3.23.0':
+    resolution: {integrity: sha512-3JZ5HXOZfYjsYSk0yPwBrkupyYSLpAE26Qc0HLghhZNGTZg/SKxXIIgoxOpmmeQP0RRSDJTk1/vPfw9tbw+jSQ==}
+
+  '@shikijs/vscode-textmate@10.1.0':
+    resolution: {integrity: sha512-cVBuhDQjBZaNMTwBquYfPydrUP+E3hE6oYGasx8h6ZrODIM7/r+gxLDXdd66oszbrggZHEntdE6j+5gYIVyMWQ==}
+
   '@sindresorhus/is@7.2.0':
     resolution: {integrity: sha512-P1Cz1dWaFfR4IR+U13mqqiGsLFf1KbayybWwdd2vfctdV6hDpUkgCY0nKOLLTMSoRd/jJNjtbqzf13K8DCCXQw==}
     engines: {node: '>=18'}
@@ -2876,6 +2976,12 @@ packages:
   '@types/aria-query@5.0.4':
     resolution: {integrity: sha512-rfT93uj5s0PRL7EzccGMs3brplhcrghnDoV26NqKhCAS1hVo+WdNsPvE/yb6ilfr5hi2MEk6d5EWJTKdxg8jVw==}
 
+  '@types/babel-generator@6.25.8':
+    resolution: {integrity: sha512-f5l89J0UpYhTE6TFCxy3X+8pJVru1eig1fcvF9qHmOk9h1VxZimd+++tu5GShntCOdhE/MoZZ0SlpGTyh4XrKg==}
+
+  '@types/babel-types@7.0.16':
+    resolution: {integrity: sha512-5QXs9GBFTNTmilLlWBhnsprqpjfrotyrnzUdwDrywEL/DA4LuCWQT300BTOXA3Y9ngT9F2uvmCoIxI6z8DlJEA==}
+
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
 
@@ -2921,6 +3027,21 @@ packages:
   '@types/geojson@7946.0.16':
     resolution: {integrity: sha512-6C8nqWur3j98U6+lXDfTUWIfgvZU+EumvpHKcYjujKH7woYyLj2sUmff0tRhrqM7BohUw7Pz3ZB1jj2gW9Fvmg==}
 
+  '@types/hast@3.0.5':
+    resolution: {integrity: sha512-rp/ezSWaD1m44dPKICGhiskI13nVr7qTloFwDa/IYkhhf5nzwP+zIQcIJh3WIFSBOy/H1PzB40jPjMDksN4F+g==}
+
+  '@types/istanbul-lib-coverage@2.0.6':
+    resolution: {integrity: sha512-2QF/t/auWm0lsy8XtKVPG19v3sSOQlJe/YHZgfjb/KBBHOGSV+J2q/S671rcq9uTBrLAXmZpqJiaQbMT+zNU1w==}
+
+  '@types/istanbul-lib-instrument@1.7.8':
+    resolution: {integrity: sha512-y8t6GUkn5bTXry7Zu/2HjTakxLNtvKbIQnAiGR2M3orrdZF+zp1J9ZAKfj3VM1k3sJodkjEcWfdCJ0bEAKp6CA==}
+
+  '@types/istanbul-lib-report@3.0.3':
+    resolution: {integrity: sha512-NQn7AHQnk/RSLOxrBbGyJM/aVQ+pjj5HCgasFxc0K/KhoATfQ/47AyUl15I2yBUpihjmas+a+VJBOqecrFH+uA==}
+
+  '@types/istanbul-reports@3.0.4':
+    resolution: {integrity: sha512-pk2B1NWalF9toCRu6gjBzR69syFjP4Od8WRAX+0mmf9lAjCRicLOWc+ZrxZHx/0XRjotgkF9t6iaMJ+aXcOdZQ==}
+
   '@types/js-levenshtein@1.1.3':
     resolution: {integrity: sha512-jd+Q+sD20Qfu9e2aEXogiO3vpOC1PYJOUdyN9gvs4Qrvkg4wF43L5OhqrPeokdv8TL0/mXoYfpkcoGZMNN2pkQ==}
 
@@ -2940,6 +3061,9 @@ packages:
 
   '@types/react@19.3.4':
     resolution: {integrity: sha512-T+yZThgNTZ3fbdj82vUZZMO8JtHd6YiHXHhd65LkIyi8wrWmc3rMXgQsFM0M7AqNqkr+A0Yvvg9+Do6MlK5GbA==}
+
+  '@types/unist@3.0.3':
+    resolution: {integrity: sha512-ko/gIFJRv177XgZsZcBwnqJN5x/Gien8qNOn0D5bQU/zAzVf9Zt3BlcUiLqhV9y4ARk0GbT3tnUiPNgnTXzc/Q==}
 
   '@types/ws@8.18.2':
     resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
@@ -3483,6 +3607,10 @@ packages:
   babel-dead-code-elimination@1.0.12:
     resolution: {integrity: sha512-GERT7L2TiYcYDtYk1IpD+ASAYXjKbLTDPhBtYj7X1NuRMDTMtAx9kyBenub1Ev41lo91OHCKdmP+egTDmfQ7Ig==}
 
+  balanced-match@4.0.4:
+    resolution: {integrity: sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==}
+    engines: {node: 18 || 20 || >=22}
+
   baseline-browser-mapping@2.11.46:
     resolution: {integrity: sha512-Jk24mGVzPSBapc3c6BQYCfVl0utM/TSF2m45rv7N751py9N6Xyfu+gDyAXEUxxREstjLmpCgHq4ucYuQaP9BQQ==}
     engines: {node: '>=6.0.0'}
@@ -3500,6 +3628,13 @@ packages:
 
   blake3-wasm@2.1.5:
     resolution: {integrity: sha512-F1+K8EbfOZE49dtoPtmxUQrpXaBIl3ICvasLh+nJta0xkz+9kF/7uet9fLnwKqhDrmj6g+6K3Tw9yQPUg2ka5g==}
+
+  bowser@2.15.1:
+    resolution: {integrity: sha512-ma47ABeUiTsmG4McKDtGCgQSiTCatM97Mlbn13K42N1kPSFE14oN3WFMjtyL4KubhGvQTqYheKl4Qx2bJtMXLQ==}
+
+  brace-expansion@5.1.6:
+    resolution: {integrity: sha512-5lEFQ+l0ycwynRkc7f9Cny32Pe2tmBvE2G7qtlXR+bFo270j9N0v5pUDuJQDzbzFPwVjEEijs70FMeAnv4bsSw==}
+    engines: {node: 20 || >=22}
 
   braces@3.0.3:
     resolution: {integrity: sha512-yQbXgO/OSZVD2IsiLlro+7Hf6Q18EJrKSEsdoMzKePKXct3gvD8oLcOQdIzGupr5Fj+EDe8gO/lxc1BzfMpxvA==}
@@ -3882,6 +4017,10 @@ packages:
     resolution: {integrity: sha512-2NjfiEb9rnQdwYRribMsOKy+XV7pCs4tMw3Irqmdfw6re4dHxGdTkrbdXH54kdkOy2SOPN191ORPDpWN4K9zQQ==}
     engines: {node: '>=10.13.0'}
 
+  entities@4.5.0:
+    resolution: {integrity: sha512-V0hjH4dGPh9Ao5p0MoRY6BVqtwCjhz6vI5LT8AJ55H+4g9/4vbHx1I54fS0XuclLhDHArPQCiMjDxjaL8fPxhw==}
+    engines: {node: '>=0.12'}
+
   env-paths@3.0.0:
     resolution: {integrity: sha512-dtJUTepzMW3Lm/NPxRf3wP4642UWhjL2sQxc+ym2YMj1m/H2zDNQOlezafzkHwn6sMstjHTwG6iQQsctDW/b1A==}
     engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
@@ -4026,6 +4165,10 @@ packages:
   graphmatch@1.1.1:
     resolution: {integrity: sha512-5ykVn/EXM1hF0XCaWh05VbYvEiOL2lY1kBxZtaYsyvjp7cmWOU1XsAdfQBwClraEofXDT197lFbXOEVMHpvQOg==}
 
+  has-flag@4.0.0:
+    resolution: {integrity: sha512-EykJT/Q1KjTWctppgIAgfSO0tKVuZUjhgMr17kqTumMl6Afv3EISleU7qZUzoXDFTAHTDC4NOoG/ZxU3EvlMPQ==}
+    engines: {node: '>=8'}
+
   hekireki@0.65.0:
     resolution: {integrity: sha512-nk+5+oSqFeqkryEtUV4+xr2kxuagnvFkaZ89kdVu530quQKKfSd8mgSOXlp+wh79N6ysdMZWJzSuJLY+H4aHkg==}
     engines: {node: ^20.19 || ^22.12 || >=24.0}
@@ -4043,6 +4186,12 @@ packages:
   hono@4.13.27:
     resolution: {integrity: sha512-5C6wX4P3eIpQpE7bLNu5ED904q9OrKPP4DkXBlu/PAW20332ttTi/bbZF9j5PC60g7jkSxe6BOzkB6XLciq2mQ==}
     engines: {node: '>=16.9.0'}
+
+  html-escaper@2.0.2:
+    resolution: {integrity: sha512-H2iMtd0I4Mt5eYiapRdIDjp+XzelXQ0tFE4JS7YFwFevXXMmOp9myNrUvCg0D6ws8iqkRPBfKHgbwig1SmlLfg==}
+
+  html-escaper@3.0.3:
+    resolution: {integrity: sha512-RuMffC89BOWQoY0WKGpIhn5gX3iI54O6nRA0yC124NYVtzjmFWBIiFd8M0x+ZdX0P9R4lADg1mgP8C7PxGOWuQ==}
 
   iconv-lite@0.7.3:
     resolution: {integrity: sha512-IKXpvIzjnC9XTAUbVBcMfGS0EPaIXtW6v+zr+RRp+hqULEpo0owZax6wyRwPOJbWbzjYspQwusTsfVr0ifh4uQ==}
@@ -4081,6 +4230,22 @@ packages:
 
   isexe@2.0.0:
     resolution: {integrity: sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw==}
+
+  istanbul-lib-coverage@3.2.2:
+    resolution: {integrity: sha512-O8dpsF+r0WV/8MNRKfnmrtCWhuKjxrq2w+jpzBL5UZKTi2LeVWnWOmWRxFlesJONmc+wLAGvKQZEOanko0LFTg==}
+    engines: {node: '>=8'}
+
+  istanbul-lib-instrument@6.0.3:
+    resolution: {integrity: sha512-Vtgk7L/R2JHyyGW07spoFlB8/lpjiOLTjMdms6AFMraYt3BaJauod/NGrfnVG/y4Ix1JEuMRPDPEj2ua+zz1/Q==}
+    engines: {node: '>=10'}
+
+  istanbul-lib-report@3.0.1:
+    resolution: {integrity: sha512-GCfE1mtsHGOELCU8e/Z7YWzpmybrx/+dSTfLrvY8qRmaY6zXTKWn6WQIjaAFw069icm6GVMNkgu0NzI4iPZUNw==}
+    engines: {node: '>=10'}
+
+  istanbul-reports@3.2.0:
+    resolution: {integrity: sha512-HGYWWS/ehqTV3xN10i23tkPkpH46MLCIMFNCaaKNavAXTF1RkqxawEPtnjnGZ6XKSInBKkiOA5BKS+aZiY3AvA==}
+    engines: {node: '>=8'}
 
   javascript-stringify@2.1.0:
     resolution: {integrity: sha512-JVAfqNPTvNq3sB/VHQJAFxN/sPgKnsKrCwyRt15zwNCdrMMJDdcEOdubuy+DuJYYdm0ox1J4uzEuYKkN+9yhVg==}
@@ -4211,6 +4376,9 @@ packages:
     resolution: {integrity: sha512-WkUDrojuJs0xkgGf2udWxa3yGBRxPtxUkB79i6aCZLRgc7PM8fZe9TosfPDcvEpQZbuFASnHYmRLBLUbmLOIIA==}
     engines: {node: '>= 12.0.0'}
 
+  linkify-it@5.0.4:
+    resolution: {integrity: sha512-LQa75vMl41qm+x6IfNJ36KR9eQwd+aKPJXe7CD1o2OWJvcWdSgN82g6uIO9JA4Z0z6jn5OLe70tcWUP/5OaLlg==}
+
   lodash@4.18.1:
     resolution: {integrity: sha512-dMInicTPVE8d1e5otfwmmjlxkZoUpiVLwyeTdUsi/Caj/gfzzblBcCE5sRHV/AsjuCmxWrte2TNGSYuCeCq+0Q==}
 
@@ -4224,6 +4392,9 @@ packages:
     resolution: {integrity: sha512-5J9ysMYUpYIg9RF2vJpy9SinEmSviFSe0GyPpCQ4L5QSkLAgeLXlTAOu2ZwWUU5m+0SBl6gUU1R1ZQB3aKypfA==}
     engines: {bun: '>=1.0.0', deno: '>=1.30.0', node: '>=8.0.0'}
 
+  lunr@2.3.9:
+    resolution: {integrity: sha512-zTU3DaZaF3Rt9rhN3uBMGQD3dD2/vFQqnvZCDv4dl5iOzq2IZQqTxu90r4E5J+nP70J3ilqVCrbho2eWaeW8Ow==}
+
   lz-string@1.5.0:
     resolution: {integrity: sha512-h5bgJWpxJNswbU7qCrV0tIKQCaS3blPDrqKWx+QxzuzL1zGUzij9XCWLrSLsJPu5t+eWA/ycetzYAO5IOMcWAQ==}
     hasBin: true
@@ -4236,6 +4407,17 @@ packages:
 
   magicast@0.5.5:
     resolution: {integrity: sha512-UicdXN8zQ3JHlxVq+28afMXPr1z7WNY6+7EJnzTdQWkTAlMLF5fNCCKxJHBQwGaNGR11581EiQmQzx73+MvszA==}
+
+  make-dir@4.0.0:
+    resolution: {integrity: sha512-hXdUTZYIVOt1Ex//jAQi+wTZZpUpwBj/0QsOzqegb3rGMMeJiSEu5xLHnYfBrRV4RH2+OCSOO95Is/7x1WJ4bw==}
+    engines: {node: '>=10'}
+
+  markdown-it@14.4.0:
+    resolution: {integrity: sha512-OXJxMvzdiUryreoW6HTXFQ2olQTn9lVt5QiPsBOa6OC/VTzvD6DWZDOHliyLBcWodVFLLt1b59mfkSkJaPD/nQ==}
+    hasBin: true
+
+  mdurl@2.1.0:
+    resolution: {integrity: sha512-1+HBaOx0zi/dQWht8rNv9MYf9qqpqL/kxI0hXImU6Y547zM6Sni8BQibt7ifgMcYtQg41ao3Ivd6cnSM86inpg==}
 
   microdiff@1.5.0:
     resolution: {integrity: sha512-Drq+/THMvDdzRYrK0oxJmOKiC24ayUV8ahrt8l3oRK51PWt6gdtrIGrlIH3pT/lFh1z93FbAcidtsHcWbnRz8Q==}
@@ -4261,6 +4443,10 @@ packages:
     peerDependenciesMeta:
       kerberos:
         optional: true
+
+  minimatch@10.2.6:
+    resolution: {integrity: sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A==}
+    engines: {node: 18 || 20 || >=22}
 
   minipass@7.1.3:
     resolution: {integrity: sha512-tEBHqDnIoM/1rXME1zgka9g6Q2lcoCkxHLuc7ODJ5BxbP5d4c2Z5cGgtXAku59200Cx7diuHTOYfSBD8n6mm8A==}
@@ -4494,6 +4680,10 @@ packages:
   proper-lockfile@4.1.2:
     resolution: {integrity: sha512-TjNPblN4BwAWMXU8s9AEz4JmQxnD1NNL7bNOY/AKUzyamc379FWASUhc/K1pL2noVb+XmZKLL68cjzLsiOAMaA==}
 
+  punycode.js@2.3.1:
+    resolution: {integrity: sha512-uxFIHU0YlHYhDQtV4R9J6a52SLx28BCjT+4ieh7IGbgwVJWO+km431c4yRlREUAsAmt/uMjQUyQHNEPf0M39CA==}
+    engines: {node: '>=6'}
+
   pure-rand@6.1.0:
     resolution: {integrity: sha512-bVWawvoZoBYpp6yIoQtQXHZjmz35RSVHnUOTefl8Vcjr8snTPY1wnpSPMWekcFwbxI6gtmT7rSYPFvz71ldiOA==}
 
@@ -4686,6 +4876,10 @@ packages:
     resolution: {integrity: sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==}
     engines: {node: '>=6.0.0'}
 
+  source-map@0.6.1:
+    resolution: {integrity: sha512-UjgapumWlbMhkBgzT7Ykc5YXUT46F0iKu8SGXq0bcwP5dz/h0Plj6enJqjz1Zbq2l5WaqYnrVbwWOWMyF3F47g==}
+    engines: {node: '>=0.10.0'}
+
   sql-escaper@1.10.5:
     resolution: {integrity: sha512-DotNgN3M23/3vqZnryYwphKRx5gzKLgc/9jVQ73ZaD3JkgTvqLJh2dc+pXH//EbLbvORU9ibedWFbKUN389EFg==}
     engines: {bun: '>=1.0.0', deno: '>=2.0.0', node: '>=12.0.0'}
@@ -4725,6 +4919,10 @@ packages:
   supports-color@10.2.2:
     resolution: {integrity: sha512-SS+jx45GF1QjgEXQx4NJZV9ImqmO2NPz5FNsIHrsDjh2YsHnawpan7SNQ1o8NuhrbHZy9AZhIoCUiCeaW/C80g==}
     engines: {node: '>=18'}
+
+  supports-color@7.2.0:
+    resolution: {integrity: sha512-qpCAvRl9stuOHveKsn7HncJRvv501qIacKzQlO/+Lwxc9+0q2wLyv4Dfvt80/DPn2pqOBsJdDiogXGR9+OvwRw==}
+    engines: {node: '>=8'}
 
   tagged-tag@1.0.0:
     resolution: {integrity: sha512-yEFYrVhod+hdNyx7g5Bnkkb0G6si8HJurOoOEgC8B/O0uXLHlaey/65KRv6cuWBNhBgHKAROVpc7QyYqE5gFng==}
@@ -4790,6 +4988,22 @@ packages:
     resolution: {integrity: sha512-NoSdpq/WEiAg5sjmBkmV/hfxv6HJH4NqPNrqjtSO5CwRmpsDfaf4begxW34KdJykH/l1yHtwBWQkCRdoXO8mPA==}
     engines: {node: '>=20'}
 
+  typedoc-plugin-mermaid@1.12.0:
+    resolution: {integrity: sha512-CRjw29j0YbQEh4ygG7xeGjq8zKUikgd1BBBrW3ttzTeCPLrNKZopWFPd1/leSb9dUEJ3p9exOO84aP4CgjYp3g==}
+    engines: {node: '>=16.0.0'}
+    peerDependencies:
+      typedoc: '>=0.23.0 || 0.24.x || 0.25.x || 0.26.x'
+
+  typedoc@0.28.20:
+    resolution: {integrity: sha512-uSKqkh8Cr48vllnEy+jdaAgOeR6Y+QCBW7usgUsKj7gJEfR7stw9U/fE49LBnj2tPRKPY0c0EBJSWe9Appmplg==}
+    engines: {node: '>= 18', pnpm: '>= 10'}
+    hasBin: true
+
+  typescript@6.0.3:
+    resolution: {integrity: sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==}
+    engines: {node: '>=14.17'}
+    hasBin: true
+
   typescript@7.0.2:
     resolution: {integrity: sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA==}
     engines: {node: '>=16.20.0'}
@@ -4801,6 +5015,9 @@ packages:
     peerDependencies:
       '@typespec/compiler': ^1.18.0
       '@typespec/http': ^1.18.0
+
+  uc.micro@2.1.0:
+    resolution: {integrity: sha512-ARDJmphmdvUk6Glw7y9DQ2bFkKBHwQHLi2lsaH6PPmz/Ka9sFOBsBluozhDltWmnv9u/cF6Rt87znRTPV+yp/A==}
 
   ulidx@2.4.1:
     resolution: {integrity: sha512-xY7c8LPyzvhvew0Fn+Ek3wBC9STZAuDI/Y5andCKi9AX6/jvfaX45PhsDX8oxgPL0YFp0Jhr8qWMbS/p9375Xg==}
@@ -5346,6 +5563,8 @@ snapshots:
   '@cloudflare/workerd-windows-64@1.20261129.1':
     optional: true
 
+  '@cloudflare/workers-types@5.20261217.1': {}
+
   '@corvu/utils@0.4.2(solid-js@1.9.21)':
     dependencies:
       '@floating-ui/dom': 1.8.1
@@ -5432,6 +5651,14 @@ snapshots:
       '@floating-ui/utils': 0.2.13
 
   '@floating-ui/utils@0.2.13': {}
+
+  '@gerrit0/mini-shiki@3.23.0':
+    dependencies:
+      '@shikijs/engine-oniguruma': 3.23.0
+      '@shikijs/langs': 3.23.0
+      '@shikijs/themes': 3.23.0
+      '@shikijs/types': 3.23.0
+      '@shikijs/vscode-textmate': 10.1.0
 
   '@hono/node-server@2.1.13(hono@4.13.27)':
     dependencies:
@@ -5616,6 +5843,8 @@ snapshots:
   '@isaacs/fs-minipass@4.0.1':
     dependencies:
       minipass: 7.1.3
+
+  '@istanbuljs/schema@0.1.6': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
@@ -6551,6 +6780,26 @@ snapshots:
       type-fest: 5.10.0
       zod: 4.6.7
 
+  '@shikijs/engine-oniguruma@3.23.0':
+    dependencies:
+      '@shikijs/types': 3.23.0
+      '@shikijs/vscode-textmate': 10.1.0
+
+  '@shikijs/langs@3.23.0':
+    dependencies:
+      '@shikijs/types': 3.23.0
+
+  '@shikijs/themes@3.23.0':
+    dependencies:
+      '@shikijs/types': 3.23.0
+
+  '@shikijs/types@3.23.0':
+    dependencies:
+      '@shikijs/vscode-textmate': 10.1.0
+      '@types/hast': 3.0.5
+
+  '@shikijs/vscode-textmate@10.1.0': {}
+
   '@sindresorhus/is@7.2.0': {}
 
   '@solid-primitives/event-listener@2.4.8(solid-js@1.9.21)':
@@ -6944,6 +7193,12 @@ snapshots:
 
   '@types/aria-query@5.0.4': {}
 
+  '@types/babel-generator@6.25.8':
+    dependencies:
+      '@types/babel-types': 7.0.16
+
+  '@types/babel-types@7.0.16': {}
+
   '@types/chai@5.2.3':
     dependencies:
       '@types/deep-eql': 4.0.2
@@ -6985,6 +7240,27 @@ snapshots:
 
   '@types/geojson@7946.0.16': {}
 
+  '@types/hast@3.0.5':
+    dependencies:
+      '@types/unist': 3.0.3
+
+  '@types/istanbul-lib-coverage@2.0.6': {}
+
+  '@types/istanbul-lib-instrument@1.7.8':
+    dependencies:
+      '@types/babel-generator': 6.25.8
+      '@types/babel-types': 7.0.16
+      '@types/istanbul-lib-coverage': 2.0.6
+      source-map: 0.6.1
+
+  '@types/istanbul-lib-report@3.0.3':
+    dependencies:
+      '@types/istanbul-lib-coverage': 2.0.6
+
+  '@types/istanbul-reports@3.0.4':
+    dependencies:
+      '@types/istanbul-lib-report': 3.0.3
+
   '@types/js-levenshtein@1.1.3': {}
 
   '@types/json-schema@7.0.15': {}
@@ -7002,6 +7278,8 @@ snapshots:
   '@types/react@19.3.4':
     dependencies:
       csstype: 3.2.4
+
+  '@types/unist@3.0.3': {}
 
   '@types/ws@8.18.2':
     dependencies:
@@ -7424,6 +7702,8 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  balanced-match@4.0.4: {}
+
   baseline-browser-mapping@2.11.46: {}
 
   bcryptjs@3.0.3: {}
@@ -7433,6 +7713,12 @@ snapshots:
   bignumber.js@9.3.1: {}
 
   blake3-wasm@2.1.5: {}
+
+  bowser@2.15.1: {}
+
+  brace-expansion@5.1.6:
+    dependencies:
+      balanced-match: 4.0.4
 
   braces@3.0.3:
     dependencies:
@@ -7604,12 +7890,13 @@ snapshots:
 
   dotenv@17.4.2: {}
 
-  drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(@electric-sql/pglite@0.4.3)(effect@4.2.1)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7)):
+  drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.3)(effect@4.2.1)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7)):
     optionalDependencies:
-      drizzle-orm: 1.0.0-rc.5(@electric-sql/pglite@0.4.3)(effect@4.2.1)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7)
+      drizzle-orm: 1.0.0-rc.5(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.3)(effect@4.2.1)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7)
 
-  drizzle-orm@1.0.0-rc.5(@electric-sql/pglite@0.4.3)(effect@4.2.1)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7):
+  drizzle-orm@1.0.0-rc.5(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.3)(effect@4.2.1)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7):
     optionalDependencies:
+      '@cloudflare/workers-types': 5.20261217.1
       '@electric-sql/pglite': 0.4.3
       effect: 4.2.1
       mysql2: 3.24.4(@types/node@26.6.12)
@@ -7638,6 +7925,8 @@ snapshots:
     dependencies:
       graceful-fs: 4.2.12
       tapable: 2.3.6
+
+  entities@4.5.0: {}
 
   env-paths@3.0.0: {}
 
@@ -7753,7 +8042,9 @@ snapshots:
 
   graphmatch@1.1.1: {}
 
-  hekireki@0.65.0(@electric-sql/pglite@0.4.3)(hono-takibi@0.35.27(@types/node@26.6.12)(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12)))(@typespec/openapi@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12))(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12))))(openapi-types@13.1.1)(redis@6.4.0)(vite-plus@1.8.0(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.1)(typescript@7.0.2)(yaml@2.9.1)))(magicast@0.5.5)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(prisma@8.1.0-dev.9(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(redis@6.4.0)(typescript@7.0.2)(valibot@1.4.2(typescript@7.0.2))(vite-plus@1.8.0(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.1)(typescript@7.0.2)(yaml@2.9.1)):
+  has-flag@4.0.0: {}
+
+  hekireki@0.65.0(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.3)(hono-takibi@0.35.27(@types/node@26.6.12)(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12)))(@typespec/openapi@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12))(@typespec/http@1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12))))(openapi-types@13.1.1)(redis@6.4.0)(vite-plus@1.8.0(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.1)(typescript@7.0.2)(yaml@2.9.1)))(magicast@0.5.5)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(prisma@8.1.0-dev.9(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(magicast@0.5.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@7.0.2))(redis@6.4.0)(typescript@7.0.2)(valibot@1.4.2(typescript@7.0.2))(vite-plus@1.8.0(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.1)(typescript@7.0.2)(yaml@2.9.1)):
     dependencies:
       '@effect/platform-node': 4.1.7(effect@4.2.1)(redis@6.4.0)
       '@faker-js/faker': 10.6.0
@@ -7769,7 +8060,7 @@ snapshots:
       '@prisma/schema-engine-wasm': 8.1.0-2.59be4fda12412a79eeb9c2ae727b6aa723593323
       acorn: 8.19.2
       cuid: 3.0.0
-      drizzle-orm: 1.0.0-rc.5(@electric-sql/pglite@0.4.3)(effect@4.2.1)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7)
+      drizzle-orm: 1.0.0-rc.5(@cloudflare/workers-types@5.20261217.1)(@electric-sql/pglite@0.4.3)(effect@4.2.1)(mysql2@3.24.4(@types/node@26.6.12))(postgres@3.4.7)(valibot@1.4.2(typescript@7.0.2))(zod@4.6.7)
       effect: 4.2.1
       er-chart: 0.2.0
       er-sql: 0.1.1
@@ -7873,6 +8164,10 @@ snapshots:
 
   hono@4.13.27: {}
 
+  html-escaper@2.0.2: {}
+
+  html-escaper@3.0.3: {}
+
   iconv-lite@0.7.3:
     dependencies:
       safer-buffer: 2.1.2
@@ -7896,6 +8191,29 @@ snapshots:
   isbot@5.2.6: {}
 
   isexe@2.0.0: {}
+
+  istanbul-lib-coverage@3.2.2: {}
+
+  istanbul-lib-instrument@6.0.3(supports-color@10.2.2):
+    dependencies:
+      '@babel/core': 7.29.21(supports-color@10.2.2)
+      '@babel/parser': 7.29.21
+      '@istanbuljs/schema': 0.1.6
+      istanbul-lib-coverage: 3.2.2
+      semver: 7.8.6
+    transitivePeerDependencies:
+      - supports-color
+
+  istanbul-lib-report@3.0.1:
+    dependencies:
+      istanbul-lib-coverage: 3.2.2
+      make-dir: 4.0.0
+      supports-color: 7.2.0
+
+  istanbul-reports@3.2.0:
+    dependencies:
+      html-escaper: 2.0.2
+      istanbul-lib-report: 3.0.1
 
   javascript-stringify@2.1.0: {}
 
@@ -7982,6 +8300,10 @@ snapshots:
       lightningcss-win32-arm64-msvc: 1.33.0
       lightningcss-win32-x64-msvc: 1.33.0
 
+  linkify-it@5.0.4:
+    dependencies:
+      uc.micro: 2.1.0
+
   lodash@4.18.1: {}
 
   long@5.3.2: {}
@@ -7991,6 +8313,8 @@ snapshots:
       yallist: 3.1.1
 
   lru.min@1.1.5: {}
+
+  lunr@2.3.9: {}
 
   lz-string@1.5.0: {}
 
@@ -8007,6 +8331,21 @@ snapshots:
       '@babel/parser': 7.29.21
       '@babel/types': 7.29.20
       source-map-js: 1.3.0
+
+  make-dir@4.0.0:
+    dependencies:
+      semver: 7.8.6
+
+  markdown-it@14.4.0:
+    dependencies:
+      argparse: 2.0.1
+      entities: 4.5.0
+      linkify-it: 5.0.4
+      mdurl: 2.1.0
+      punycode.js: 2.3.1
+      uc.micro: 2.1.0
+
+  mdurl@2.1.0: {}
 
   microdiff@1.5.0: {}
 
@@ -8040,6 +8379,10 @@ snapshots:
       - '@types/node'
       - bufferutil
       - utf-8-validate
+
+  minimatch@10.2.6:
+    dependencies:
+      brace-expansion: 5.1.6
 
   minipass@7.1.3: {}
 
@@ -8325,6 +8668,8 @@ snapshots:
       retry: 0.12.0
       signal-exit: 3.0.7
 
+  punycode.js@2.3.1: {}
+
   pure-rand@6.1.0: {}
 
   railroad-diagrams@1.0.0: {}
@@ -8518,6 +8863,8 @@ snapshots:
 
   source-map-js@1.3.0: {}
 
+  source-map@0.6.1: {}
+
   sql-escaper@1.10.5: {}
 
   sql-formatter@15.10.1:
@@ -8556,6 +8903,10 @@ snapshots:
       copy-anything: 4.1.5
 
   supports-color@10.2.2: {}
+
+  supports-color@7.2.0:
+    dependencies:
+      has-flag: 4.0.0
 
   tagged-tag@1.0.0: {}
 
@@ -8616,6 +8967,22 @@ snapshots:
     dependencies:
       tagged-tag: 1.0.0
 
+  typedoc-plugin-mermaid@1.12.0(typedoc@0.28.20):
+    dependencies:
+      html-escaper: 3.0.3
+      typedoc: 0.28.20
+
+  typedoc@0.28.20:
+    dependencies:
+      '@gerrit0/mini-shiki': 3.23.0
+      lunr: 2.3.9
+      markdown-it: 14.4.0
+      minimatch: 10.2.6
+      typescript: 6.0.3
+      yaml: 2.9.1
+
+  typescript@6.0.3: {}
+
   typescript@7.0.2:
     optionalDependencies:
       '@typescript/typescript-aix-ppc64': 7.0.2
@@ -8643,6 +9010,8 @@ snapshots:
     dependencies:
       '@typespec/compiler': 1.18.0(@types/node@26.6.12)
       '@typespec/http': 1.18.0(@typespec/compiler@1.18.0(@types/node@26.6.12))
+
+  uc.micro@2.1.0: {}
 
   ulidx@2.4.1:
     dependencies:

@@ -1,5 +1,7 @@
 import type { RouteHandler } from '@hono/zod-openapi'
+import { deleteCookie } from 'hono/cookie'
 
+import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from '@/api/constants'
 import {
   ConflictError,
   ForbiddenError,
@@ -7,15 +9,18 @@ import {
   UnauthorizedError,
 } from '@/api/errors'
 import type { Env } from '@/api/lib'
-import { deleteSessionCookies } from '@/api/lib'
 import type {
+  deleteMeDevicesIdRoute,
+  deleteMeDevicesRoute,
   deleteMeRoute,
   deleteMeTotpRoute,
+  getMeDevicesRoute,
   getMeRoute,
   postMeTotpRoute,
   putMeTotpRoute,
 } from '@/api/routes'
-import { RecoveryCodesSchema, TotpSetupSchema, UserSchema } from '@/api/routes'
+import { DeviceListSchema, RecoveryCodesSchema, TotpSetupSchema, UserSchema } from '@/api/routes'
+import * as DeviceUseCase from '@/api/usecases'
 import * as SecondFactorUseCase from '@/api/usecases'
 import * as UserUseCase from '@/api/usecases'
 
@@ -35,7 +40,8 @@ export const getMeRouteHandler: RouteHandler<typeof getMeRoute, Env> = async (c)
     return c.json(UserSchema.parse(user), 200, { 'Cache-Control': 'no-store' })
   } catch (error) {
     if (error instanceof UnauthorizedError) {
-      deleteSessionCookies(c)
+      deleteCookie(c, ACCESS_TOKEN_COOKIE, { prefix: 'host', secure: true, path: '/' })
+      deleteCookie(c, REFRESH_TOKEN_COOKIE, { prefix: 'host', secure: true, path: '/' })
       return c.json(
         {
           type: '/problems/unauthorized',
@@ -62,7 +68,50 @@ export const getMeRouteHandler: RouteHandler<typeof getMeRoute, Env> = async (c)
  */
 export const deleteMeRouteHandler: RouteHandler<typeof deleteMeRoute, Env> = async (c) => {
   await UserUseCase.deleteMe({ userId: c.var.userId })
-  deleteSessionCookies(c)
+  deleteCookie(c, ACCESS_TOKEN_COOKIE, { prefix: 'host', secure: true, path: '/' })
+  deleteCookie(c, REFRESH_TOKEN_COOKIE, { prefix: 'host', secure: true, path: '/' })
+  return c.body(null, 204)
+}
+
+/**
+ * GET /api/me/devices: ログイン中の端末の一覧を返す。
+ *
+ * - 読めた: 200 端末の配列（最後に使った順。この端末は `current` が true）
+ * - それ以外（DatabaseError など）: `app.onError` まで投げる。500 problem
+ */
+export const getMeDevicesRouteHandler: RouteHandler<typeof getMeDevicesRoute, Env> = async (c) => {
+  const devices = await DeviceUseCase.readDevices({
+    userId: c.var.userId,
+    deviceId: c.var.deviceId,
+  })
+  return c.json(DeviceListSchema.parse(devices), 200, { 'Cache-Control': 'no-store' })
+}
+
+/**
+ * DELETE /api/me/devices: この端末を除く、すべての端末をログアウトさせる。
+ *
+ * - ログアウトさせた（ほかに端末が無いときも）: 204
+ * - それ以外（DatabaseError など）: `app.onError` まで投げる。500 problem
+ */
+export const deleteMeDevicesRouteHandler: RouteHandler<typeof deleteMeDevicesRoute, Env> = async (
+  c,
+) => {
+  await DeviceUseCase.deleteOtherDevices({ userId: c.var.userId, deviceId: c.var.deviceId })
+  return c.body(null, 204)
+}
+
+/**
+ * DELETE /api/me/devices/{id}: 選んだ端末をログアウトさせる。
+ *
+ * - ログアウトさせた: 204。ほかの人の端末や、もう無い端末の ID でも同じ応答で、何も起きない
+ * - それ以外（DatabaseError など）: `app.onError` まで投げる。500 problem
+ */
+export const deleteMeDevicesIdRouteHandler: RouteHandler<
+  typeof deleteMeDevicesIdRoute,
+  Env
+> = async (c) => {
+  const data = c.req.valid('param')
+  await DeviceUseCase.deleteDevice({ userId: c.var.userId, deviceId: data.id })
   return c.body(null, 204)
 }
 
@@ -83,7 +132,8 @@ export const postMeTotpRouteHandler: RouteHandler<typeof postMeTotpRoute, Env> =
     return c.json(TotpSetupSchema.parse(setup), 201, { 'Cache-Control': 'no-store' })
   } catch (error) {
     if (error instanceof UnauthorizedError) {
-      deleteSessionCookies(c)
+      deleteCookie(c, ACCESS_TOKEN_COOKIE, { prefix: 'host', secure: true, path: '/' })
+      deleteCookie(c, REFRESH_TOKEN_COOKIE, { prefix: 'host', secure: true, path: '/' })
       return c.json(
         {
           type: '/problems/unauthorized',

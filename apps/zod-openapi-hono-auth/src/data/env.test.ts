@@ -1,10 +1,41 @@
+import { exportJWK, generateKeyPair, generateSecret } from 'jose'
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 
-import { generateKeyPair, generateTotpEncryptionKey } from '../../scripts/keys.ts'
-
-const current = await generateKeyPair()
-const other = await generateKeyPair()
-const totpEncryptionKey = await generateTotpEncryptionKey()
+// 署名鍵を 2 組。current は下の `valid` の鍵、other は別の鍵（公開鍵だけを使う）。
+const currentPair = await generateKeyPair('EdDSA', { extractable: true })
+const currentKey = await exportJWK(currentPair.privateKey)
+const current = {
+  privateJwk: {
+    kty: 'OKP',
+    crv: 'Ed25519',
+    x: currentKey.x ?? '',
+    kid: 'current',
+    alg: 'EdDSA',
+    d: currentKey.d ?? '',
+  },
+  publicJwk: {
+    kty: 'OKP',
+    crv: 'Ed25519',
+    x: currentKey.x ?? '',
+    kid: 'current',
+    alg: 'EdDSA',
+    use: 'sig',
+  },
+}
+const otherPair = await generateKeyPair('EdDSA')
+const otherKey = await exportJWK(otherPair.publicKey)
+const other = {
+  publicJwk: {
+    kty: 'OKP',
+    crv: 'Ed25519',
+    x: otherKey.x ?? '',
+    kid: 'other',
+    alg: 'EdDSA',
+    use: 'sig',
+  },
+}
+const totpKey = await exportJWK(await generateSecret('A256GCM', { extractable: true }))
+const totpEncryptionKey = totpKey.k ?? ''
 
 /** 検証を通る環境変数。各テストはこのうち 1 か所を壊す。 */
 const valid = {

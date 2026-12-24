@@ -30,8 +30,8 @@ const SendMailInput = z
 /**
  * Resend でメールを送る。DB にはアクセスしない。
  *
- * 差出人は `MAIL_FROM`。Resend の SDK は失敗を投げずに、エラーのオブジェクトで返す。10 秒たっても
- * 応答が無いリクエストはあきらめる。どちらも MailError になる。
+ * 差出人は `MAIL_FROM`。Resend の SDK は失敗を投げずに、エラーのオブジェクトで返す。Resend に
+ * 届かないとき（通信の失敗、10 秒たっても応答が無い）も同じ。どれも MailError にする。
  *
  * ```mermaid
  * flowchart LR
@@ -48,7 +48,7 @@ const SendMailInput = z
  */
 export const sendMail = (input: z.infer<typeof SendMailInput>) =>
   safeTry(async function* () {
-    const sent = yield* ResultAsync.fromPromise(
+    const sent = yield* ResultAsync.fromSafePromise(
       resend.emails.send(
         {
           from: env.MAIL_FROM,
@@ -59,7 +59,6 @@ export const sendMail = (input: z.infer<typeof SendMailInput>) =>
         },
         { signal: AbortSignal.timeout(10_000) },
       ),
-      (cause) => mailError({ cause }),
     )
     if (sent.error !== null) {
       return err(mailError({ cause: sent.error }))

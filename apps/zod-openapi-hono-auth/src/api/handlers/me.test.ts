@@ -16,6 +16,7 @@ import {
   TooManyRequestsError,
   UnauthorizedError,
 } from '@/api/errors'
+import * as DeviceUseCase from '@/api/usecases'
 import * as SecondFactorUseCase from '@/api/usecases'
 import * as UserUseCase from '@/api/usecases'
 
@@ -116,6 +117,105 @@ describe('DELETE /api/me', () => {
     })
     expect(res.status).toBe(403)
     expect(UserUseCase.deleteMe).not.toHaveBeenCalled()
+  })
+})
+
+describe('GET /api/me/devices', () => {
+  test('200: 端末の一覧を返し、キャッシュさせない。日時は ISO 8601 の文字列になる', async () => {
+    const { userId, deviceId, cookies } = await login()
+    const device = {
+      id: deviceId,
+      name: 'Chrome（macOS）',
+      createdAt: new Date('2026-12-01T00:00:00.000Z'),
+      lastUsedAt: new Date('2026-12-02T00:00:00.000Z'),
+      current: true,
+    }
+    vi.mocked(DeviceUseCase.readDevices).mockResolvedValue([device])
+    const res = await send('GET', '/api/me/devices', { cookies })
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
+    await expect(res.json()).resolves.toStrictEqual([
+      {
+        ...device,
+        createdAt: '2026-12-01T00:00:00.000Z',
+        lastUsedAt: '2026-12-02T00:00:00.000Z',
+      },
+    ])
+    expect(DeviceUseCase.readDevices).toHaveBeenCalledExactlyOnceWith({ userId, deviceId })
+  })
+
+  test('DatabaseError: 500 の problem を返す', async () => {
+    const { cookies } = await login()
+    const cause = new Error('D1 is down')
+    vi.mocked(DeviceUseCase.readDevices).mockRejectedValue(new DatabaseError({ cause }))
+    const res = await send('GET', '/api/me/devices', { cookies })
+    expect(res.status).toBe(500)
+    await expect(res.json()).resolves.toStrictEqual(internalServerProblem('/api/me/devices'))
+    expect(console.error).toHaveBeenCalledExactlyOnceWith('データベースエラー', cause)
+  })
+})
+
+describe('DELETE /api/me/devices', () => {
+  test('204: この端末を残して、ほかの端末をログアウトさせる。この端末の Cookie は残す', async () => {
+    const { userId, deviceId, cookies } = await login()
+    const res = await send('DELETE', '/api/me/devices', { cookies })
+    expect(res.status).toBe(204)
+    expect(res.headers.getSetCookie()).toStrictEqual([])
+    expect(DeviceUseCase.deleteOtherDevices).toHaveBeenCalledExactlyOnceWith({ userId, deviceId })
+  })
+
+  test('DatabaseError: 500 の problem を返す', async () => {
+    const { cookies } = await login()
+    const cause = new Error('D1 is down')
+    vi.mocked(DeviceUseCase.deleteOtherDevices).mockRejectedValue(new DatabaseError({ cause }))
+    const res = await send('DELETE', '/api/me/devices', { cookies })
+    expect(res.status).toBe(500)
+    await expect(res.json()).resolves.toStrictEqual(internalServerProblem('/api/me/devices'))
+    expect(console.error).toHaveBeenCalledExactlyOnceWith('データベースエラー', cause)
+  })
+})
+
+describe('DELETE /api/me/devices/{id}', () => {
+  const path = '/api/me/devices/rf9a2b3c4d5e6f7g8h9i0j1k'
+
+  test('204: 選んだ端末をログアウトさせる', async () => {
+    const { userId, cookies } = await login()
+    const res = await send('DELETE', path, { cookies })
+    expect(res.status).toBe(204)
+    expect(res.headers.getSetCookie()).toStrictEqual([])
+    expect(DeviceUseCase.deleteDevice).toHaveBeenCalledExactlyOnceWith({
+      userId,
+      deviceId: 'rf9a2b3c4d5e6f7g8h9i0j1k',
+    })
+  })
+
+  test('ID の形が違う: 422 の problem を返し、usecase は呼ばない', async () => {
+    const { cookies } = await login()
+    const res = await send('DELETE', '/api/me/devices/NOT-AN-ID', { cookies })
+    expect(res.status).toBe(422)
+    await expect(res.json()).resolves.toStrictEqual(
+      validationProblem('/api/me/devices/NOT-AN-ID', [
+        { field: 'id', message: '端末 ID の形式が正しくありません' },
+      ]),
+    )
+    expect(DeviceUseCase.deleteDevice).not.toHaveBeenCalled()
+  })
+
+  test('別サイトからのリクエストは usecase の前に 403 で止める', async () => {
+    const { cookies } = await login()
+    const res = await send('DELETE', path, { cookies, headers: { Origin: 'https://evil.example' } })
+    expect(res.status).toBe(403)
+    expect(DeviceUseCase.deleteDevice).not.toHaveBeenCalled()
+  })
+
+  test('DatabaseError: 500 の problem を返す', async () => {
+    const { cookies } = await login()
+    const cause = new Error('D1 is down')
+    vi.mocked(DeviceUseCase.deleteDevice).mockRejectedValue(new DatabaseError({ cause }))
+    const res = await send('DELETE', path, { cookies })
+    expect(res.status).toBe(500)
+    await expect(res.json()).resolves.toStrictEqual(internalServerProblem(path))
+    expect(console.error).toHaveBeenCalledExactlyOnceWith('データベースエラー', cause)
   })
 })
 

@@ -46,8 +46,12 @@ describe('POST /api/users', () => {
     vi.mocked(UserUseCase.createUser).mockResolvedValue(session)
     await send('POST', '/api/users', {
       json: { ...json, name: '  Taro  ', email: 'someone-else@example.com' },
+      headers: { 'User-Agent': 'Mozilla/5.0' },
     })
-    expect(UserUseCase.createUser).toHaveBeenCalledExactlyOnceWith(json)
+    expect(UserUseCase.createUser).toHaveBeenCalledExactlyOnceWith({
+      ...json,
+      userAgent: 'Mozilla/5.0',
+    })
   })
 
   test('UnauthorizedError（リンクが無効・期限切れ）: 401 の problem を返し、Cookie は付けない', async () => {

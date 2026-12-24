@@ -117,13 +117,17 @@ describe.each(providers)('GET /api/oauth/$name/callback', (provider) => {
 
   test('usecase にクエリ、Cookie、開始時と同じコールバック URL を渡す', async () => {
     vi.mocked(provider.createSession).mockResolvedValue(session)
-    await send('GET', `${path}?code=the-code&state=the-state`, { cookies })
+    await send('GET', `${path}?code=the-code&state=the-state`, {
+      cookies,
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+    })
     expect(provider.createSession).toHaveBeenCalledExactlyOnceWith({
       code: 'the-code',
       state: 'the-state',
       expectedState: 'the-state',
       verifier: 'the-verifier',
       redirectUri: `http://localhost${path}`,
+      userAgent: 'Mozilla/5.0',
     })
   })
 

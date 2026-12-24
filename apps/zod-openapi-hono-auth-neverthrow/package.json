@@ -24,6 +24,7 @@
     "@tanstack/react-query": "^5.108.4",
     "@tanstack/react-router": "^1.170.46",
     "bcryptjs": "^3.0.3",
+    "bowser": "^2.15.1",
     "drizzle-orm": "1.0.0-rc.5",
     "hono": "^4.13.23",
     "jose": "^6.3.1",

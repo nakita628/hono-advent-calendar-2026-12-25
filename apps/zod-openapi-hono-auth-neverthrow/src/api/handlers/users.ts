@@ -57,6 +57,7 @@ export const postUsersRouteHandler: RouteHandler<typeof postUsersRoute, Env> = (
     token: data.token,
     name: data.name,
     password: data.password,
+    userAgent: c.var.userAgent,
   }).match(
     (session) => {
       setCookie(c, ACCESS_TOKEN_COOKIE, session.accessToken, {
@@ -104,7 +105,6 @@ export const postUsersRouteHandler: RouteHandler<typeof postUsersRoute, Env> = (
             { 'Content-Type': 'application/problem+json' },
           )
         case 'DatabaseError':
-          // oxlint-disable-next-line no-console
           console.error('データベースエラー', error.cause)
           return c.json(
             {

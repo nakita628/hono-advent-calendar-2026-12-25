@@ -21,7 +21,7 @@ import * as PasswordResetUseCase from '@/api/usecases'
  *   H->>U: createPasswordReset（応答の後）
  *   alt 完了
  *     U-->>H: 完了（メールを送った。アドレスの持ち主がいなければ何もしない）
- *   else DatabaseError / MailError
+ *   else TooManyMails / DatabaseError / MailError
  *     U-->>H: 失敗
  *     Note over H: ログに出す
  *   end
@@ -39,12 +39,13 @@ export const postPasswordResetsRouteHandler: RouteHandler<typeof postPasswordRes
       () => undefined,
       (error) => {
         switch (error.type) {
+          case 'TooManyMails':
+            console.warn('メールを送りませんでした（同じ宛先への回数制限）')
+            return undefined
           case 'DatabaseError':
-            // oxlint-disable-next-line no-console
             console.error('データベースエラー', error.cause)
             return undefined
           case 'MailError':
-            // oxlint-disable-next-line no-console
             console.error('メールエラー', error.cause)
             return undefined
         }

@@ -10,7 +10,7 @@ export class DatabaseError extends Error {
   override readonly name = 'DatabaseError'
 
   constructor(options: { readonly cause: unknown }) {
-    super('A read or a write of the database failed.', options)
+    super('データベースの読み書きに失敗しました', options)
   }
 }
 
@@ -19,7 +19,7 @@ export class UniqueConstraintError extends Error {
   override readonly name = 'UniqueConstraintError'
 
   constructor(options: { readonly cause: unknown }) {
-    super('A write hit a unique constraint.', options)
+    super('一意制約に当たりました', options)
   }
 }
 
@@ -28,7 +28,7 @@ export class ForeignKeyConstraintError extends Error {
   override readonly name = 'ForeignKeyConstraintError'
 
   constructor(options: { readonly cause: unknown }) {
-    super('A write hit a foreign key constraint.', options)
+    super('外部キー制約に当たりました', options)
   }
 }
 
@@ -37,7 +37,7 @@ export class OauthProviderError extends Error {
   override readonly name = 'OauthProviderError'
 
   constructor(options: { readonly cause: unknown }) {
-    super('The OAuth provider did not answer as expected.', options)
+    super('GitHub または Google が想定どおりに応答しませんでした', options)
   }
 }
 
@@ -46,7 +46,7 @@ export class MailError extends Error {
   override readonly name = 'MailError'
 
   constructor(options: { readonly cause: unknown }) {
-    super('Resend did not take a mail.', options)
+    super('Resend がメールを受け付けませんでした', options)
   }
 }
 
@@ -76,15 +76,15 @@ export class ForbiddenError extends Error {
 }
 
 /**
- * 間違ったコードが多すぎて、そのユーザーの 2 段階目をロックしている（429）。`retryAfter` は
- * 残りの秒数。
+ * 試行が多すぎるので、しばらく受け付けない（429）。間違ったコードが続いて 2 段階目をロックして
+ * いるか、同じアドレスへのログインの試行が 1 分間の回数を超えた。`retryAfter` は待つ秒数。
  */
 export class TooManyRequestsError extends Error {
   override readonly name = 'TooManyRequestsError'
   readonly retryAfter: number
 
   constructor(options: { readonly retryAfter: number }) {
-    super(`The second step is locked for ${options.retryAfter} seconds.`)
+    super(`試行が多すぎます（あと ${options.retryAfter} 秒）`)
     this.retryAfter = options.retryAfter
   }
 }
@@ -99,7 +99,7 @@ export class InvalidTokenError extends Error {
   readonly reason: 'expired' | 'invalid'
 
   constructor(options: { readonly reason: 'expired' | 'invalid' }) {
-    super(`The token is ${options.reason}.`)
+    super(options.reason === 'expired' ? 'トークンの期限が切れています' : 'トークンが不正です')
     this.reason = options.reason
   }
 }

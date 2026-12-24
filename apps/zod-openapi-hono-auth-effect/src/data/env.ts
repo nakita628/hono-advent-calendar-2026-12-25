@@ -2,23 +2,23 @@ import { env as cloudflareEnv } from 'cloudflare:workers'
 import { Result } from 'effect'
 import * as z from 'zod'
 
-/** `JSON.parse` は `any` を返す。型注釈で値を `unknown` にし、スキーマで確かめたものだけを使う。 */
-const parseJson = (value: string) => {
-  const parsed: unknown = JSON.parse(value)
-  return parsed
-}
-
 /**
- * JSON 文字列をパースしたもの。JSON かどうかを、スキーマの規則として先に確かめる。`JSON.parse` が
- * 投げたものを zod は catch しないうえ、メッセージに値の一部（ここでは秘密鍵）が引用されることが
- * ある。
+ * JSON 文字列をパースしたもの。`JSON.parse` が投げたものは、スキーマの issue に変える。zod は
+ * これを catch しないうえ、メッセージに値の一部（ここでは秘密鍵）が引用されることがある。
  */
 const JsonStringSchema = z
   .string()
-  .refine((value) => Result.isSuccess(Result.try(() => parseJson(value))), {
-    error: 'JSON 文字列にしてください',
+  .transform((value, ctx) => {
+    const json = Result.try(() => {
+      const parsed: unknown = JSON.parse(value)
+      return parsed
+    })
+    if (Result.isFailure(json)) {
+      ctx.addIssue('JSON 文字列にしてください')
+      return z.NEVER
+    }
+    return json.success
   })
-  .transform((value) => parseJson(value))
   .meta({ description: 'JSON 文字列をパースしたもの' })
 
 const PublicJwkSchema = z

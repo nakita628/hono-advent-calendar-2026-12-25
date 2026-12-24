@@ -7,6 +7,7 @@ import { UnauthorizedError } from '@/api/errors'
 import * as MailService from '@/api/services'
 import * as PasswordResetService from '@/api/services'
 import * as PasswordService from '@/api/services'
+import * as RateLimitService from '@/api/services'
 import * as UserService from '@/api/services'
 
 const CreatePasswordResetInput = z
@@ -28,16 +29,21 @@ const CreatePasswordResetInput = z
  * メールで送る。
  *
  * それ以外のアドレスには何も送らない。知らないアドレス、退会したユーザーのアドレス、GitHub や
- * Google でだけログインするユーザーのアドレス（再設定するパスワードが無い）。頼んだ人には、どの
- * 場合も同じ応答が返る。
+ * Google でだけログインするユーザーのアドレス（再設定するパスワードが無い）。同じ宛先へ続けて
+ * 頼まれたときも、1 分間の回数を超えた分は送らない。頼んだ人には、どの場合も同じ応答が返る。
  *
  * ```mermaid
  * sequenceDiagram
  *   participant U as createPasswordReset
+ *   participant X as RateLimitService
  *   participant S as UserService（D1）
  *   participant R as PasswordResetService（D1）
  *   participant D as MailDomain
  *   participant M as MailService（Resend）
+ *   U->>X: countMail
+ *   opt 同じ宛先へ送りすぎ
+ *     X-->>U: false（何も送らない）
+ *   end
  *   U->>S: readLoginByEmail
  *   alt パスワードを持つ有効なユーザー
  *     S-->>U: user
@@ -58,6 +64,11 @@ const CreatePasswordResetInput = z
 export const createPasswordReset = Effect.fn('createPasswordReset')(function* (
   input: z.infer<typeof CreatePasswordResetInput>,
 ) {
+  const allowed = yield* RateLimitService.countMail({ email: input.email })
+  if (!allowed) {
+    yield* Effect.logWarning('メールを送りませんでした（同じ宛先への回数制限）')
+    return undefined
+  }
   const login = yield* UserService.readLoginByEmail({ email: input.email })
   if (login === undefined) {
     return undefined

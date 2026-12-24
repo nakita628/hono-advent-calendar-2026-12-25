@@ -2,7 +2,23 @@
 
 メールアドレスとパスワード / GitHub / Google でログインし、JWT のアクセストークンとリフレッシュトークンで認証する。登録とパスワードの再設定はメールのリンクを通し、ログインには 2 段階認証（認証アプリのコード）を足せる。エラー処理は素の TypeScript（`class` + `throw` + `instanceof`）で書いている。
 
-[`zod-openapi-hono-auth-effect`](../zod-openapi-hono-auth-effect) と同じ API・同じ DB を、Effect を使わずに実装したもの。比べるための実装なので、層の分け方と関数名は揃えてある。
+[`zod-openapi-hono-auth-effect`](../zod-openapi-hono-auth-effect/README.md) と同じ API・同じ DB を、Effect を使わずに実装したもの。比べるための実装なので、層の分け方と関数名は揃えてある。
+
+## 画面の動き
+
+[E2E](../../e2e/README.md#動作確認の-gif) のテストを録画したもの。GitHub / Google の認可画面は、テスト用の代わり。
+
+| 登録                                                                                                      | ログイン                                                                                           | パスワードの再設定                                                                                                                  |
+| --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| <img src="gif/signup.gif" width="240" alt="届いたメールのリンクを開き、名前とパスワードを決めて登録する"> | <img src="gif/login.gif" width="240" alt="メールアドレスとパスワードでログインし、ログアウトする"> | <img src="gif/password-reset.gif" width="240" alt="届いたメールのリンクからパスワードを変える。前のパスワードではログインできない"> |
+
+| GitHub でログイン                                                                                      | Google でログイン                                                                                      | ログイン中の端末                                                                                                            |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| <img src="gif/github.gif" width="240" alt="GitHub のアカウントで登録し、もう一度同じアカウントに入る"> | <img src="gif/google.gif" width="240" alt="Google のアカウントで登録し、もう一度同じアカウントに入る"> | <img src="gif/devices.gif" width="240" alt="一覧から端末を 1 台ログアウトさせ、続けてほかの端末をまとめてログアウトさせる"> |
+
+| 2 段階認証を有効にする                                                                                                  | 2 段階認証でログイン                                                                                          | 退会                                                                 |
+| ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| <img src="gif/two-step-setup.gif" width="240" alt="QR コードを出して 2 段階認証を有効にし、リカバリーコードを受け取る"> | <img src="gif/two-step-login.gif" width="240" alt="パスワードの後に、認証アプリのコードを入れてログインする"> | <img src="gif/leave.gif" width="240" alt="一度やめてから、退会する"> |
 
 ## 起動
 
@@ -18,9 +34,9 @@ pnpm mail             # 別のターミナルで。メールの受け皿（resen
 pnpm dev              # http://localhost:8787
 ```
 
-- 登録とパスワードの再設定はメールを通す。届いたメールは `http://localhost:8005/dashboard/emails` で読む。`pnpm mail` を起動していないと、API は 202 を返すがメールは届かず、サーバーのログに `メールエラー` が出る
+- 登録とパスワードの再設定はメールを通す。届いたメールは `http://localhost:8005/dashboard/emails` で読む。`pnpm mail` を起動していないと、API は 202 を返すがメールは届かず、サーバーのログに `メールを送れませんでした` と出る
 - GitHub / Google を試さない場合も、4 つの値は空にできない（起動時に検証している）。適当な文字列を入れれば、パスワードでのログインは動く
-- 仕組みは Effect 版と同じなので、説明は Effect 版の README に置いてある: [環境変数](../zod-openapi-hono-auth-effect/README.md#環境変数)・[メール](../zod-openapi-hono-auth-effect/README.md#メール)・[OAuth の登録](../zod-openapi-hono-auth-effect/README.md#oauth-の登録)・[登録](../zod-openapi-hono-auth-effect/README.md#登録メールアドレスの確認)・[パスワードの再設定](../zod-openapi-hono-auth-effect/README.md#パスワードの再設定)・[2 段階認証](../zod-openapi-hono-auth-effect/README.md#2-段階認証)・[トークンの扱い](../zod-openapi-hono-auth-effect/README.md#トークンの扱い)・[DB](../zod-openapi-hono-auth-effect/README.md#db)
+- 仕組みは Effect 版と同じなので、説明は Effect 版の README に置いてある: [環境変数](../zod-openapi-hono-auth-effect/README.md#環境変数)・[メール](../zod-openapi-hono-auth-effect/README.md#メール)・[OAuth の登録](../zod-openapi-hono-auth-effect/README.md#oauth-の登録)・[登録](../zod-openapi-hono-auth-effect/README.md#登録とメールアドレスの確認)・[パスワードの再設定](../zod-openapi-hono-auth-effect/README.md#パスワードの再設定)・[2 段階認証](../zod-openapi-hono-auth-effect/README.md#2-段階認証)・[トークンの扱い](../zod-openapi-hono-auth-effect/README.md#トークンの扱い)・[ログイン中の端末](../zod-openapi-hono-auth-effect/README.md#ログイン中の端末)・[認証のベストプラクティスとの対応](../zod-openapi-hono-auth-effect/README.md#認証のベストプラクティスとの対応)・[DB と日次の処理](../zod-openapi-hono-auth-effect/README.md#db)
 
 | コマンド        | 何をするか                                                                             |
 | --------------- | -------------------------------------------------------------------------------------- |
@@ -39,25 +55,26 @@ main.tsp            API の定義（TypeSpec）
 schema.prisma       DB の定義
 panda.config.ts     Panda CSS の設定
 src/
+  index.ts          Worker の入口（HTTP のリクエストと、日次の処理）
   api/
     routes/         main.tsp から生成（hono-takibi。編集しない）
-    middleware/     認証（アクセストークンの検証と、リフレッシュトークンでの更新）
-    handlers/       HTTP ⇄ ユースケース。知っているエラーを try / catch で応答に変える
-    usecases/       1 エンドポイント = 1 ユースケース。手順と分岐を書く
-    services/       D1・外部 API（GitHub / Google / Resend）・暗号（JWT・TOTP・bcrypt）。1 関数 = 1 つの仕事
-    domain/         純粋関数（期限・プロフィール・トークンの状態・メールの文面・2 段階目のロック）
+    middleware/     認証（アクセストークンの検証と、リフレッシュトークンでの更新）と、User-Agent の受け取り
+    handlers/       HTTP ⇄ ユースケース。知っているエラーを try / catch で応答に変える。日次の処理の入口も置く
+    usecases/       1 エンドポイント（と日次の処理）= 1 ユースケース。手順と分岐を書く
+    services/       D1・外部 API（GitHub / Google / Resend）・暗号（JWT・TOTP・bcrypt）・User-Agent の読み取り。1 関数 = 1 つの仕事
+    domain/         純粋関数（期限・プロフィール・トークンの状態・メールの文面・2 段階目のロック・端末の名前）
     errors/         エラーの class
     constants/      Cookie の名前・有効期限・間違いの上限など
-    lib/            Cookie の設定と削除、応答のあとに続ける仕事（waitUntil）、Hono の Env 型
-    infra/          Drizzle（D1）
+    lib/            Hono の Env 型
+    infra/          Drizzle（D1）と、回数制限（Rate Limiting バインディング）
   data/env.ts       環境変数の検証
   db/schema.ts      schema.prisma から生成（hekireki。編集しない）
   components/       画面の部品（Panda CSS）
-  features/auth/    画面（ログイン・登録・パスワードの再設定・2 段階認証・アカウント）
+  features/auth/    画面（ログイン・登録・パスワードの再設定・2 段階認証・ログイン中の端末・アカウント）
   routes/           画面のルート（TanStack Router。/・/signup・/forgot-password・/reset-password・/second-factor）
   hooks/・lib/      main.tsp から生成（TanStack Query・Hono Client）
 scripts/            鍵を作る（pnpm keygen）
-test/               テストの土台（Miniflare の D1、偽の fetch、偽の Resend、リクエストの送信）
+test/               単体テストの土台（Miniflare の D1、偽の fetch、偽の Resend、リクエストの送信）
 styled-system/      panda codegen が生成（コミットしない）
 ```
 
@@ -66,6 +83,8 @@ styled-system/      panda codegen が生成（コミットしない）
 ## 素の TypeScript でのエラー処理
 
 失敗は `Error` を継承した class を `throw` し、呼び出し側が `instanceof` で見分ける。
+
+ヘルパー関数は作らない。`src/` に書く関数は、層の入り口（handler・middleware・usecase・service・domain）と画面の部品だけ。同じ手順が 2 か所に出てきても切り出さず、その場に書く（2 段階目のコードの確認は、`createSessionSecondFactor` と `deleteTotp` の両方に書いてある）。
 
 ```ts
 // errors: class で種類を表す
@@ -78,6 +97,7 @@ type CreateUserInput = {
   readonly token: string
   readonly name: string
   readonly password: string
+  readonly userAgent: string | undefined
 }
 
 export async function createUser(input: CreateUserInput) {
@@ -109,13 +129,13 @@ try {
 | `UnauthorizedError`         | usecase                                         | handler が 401 にする                                                                                                                             |
 | `ForbiddenError`            | usecase（2 段階認証の確認・解除でコードが違う） | handler が 403 にする                                                                                                                             |
 | `ConflictError`             | usecase                                         | handler が 409 にする                                                                                                                             |
-| `TooManyRequestsError`      | usecase（2 段階目のロック）                     | handler が 429 にし、`retryAfter` を `Retry-After` ヘッダーに入れる                                                                               |
+| `TooManyRequestsError`      | usecase（ログインの回数制限、2 段階目のロック） | handler が 429 にし、`retryAfter` を `Retry-After` ヘッダーに入れる                                                                               |
 | `InvalidTokenError`         | service（JWT の検証）・usecase                  | middleware が 401 にする（Cookie も消す）。ログアウトでは「終わらせるものが無い」。2 段階目のトークンなら usecase が `UnauthorizedError` に変える |
 | `UniqueConstraintError`     | service（D1 の一意制約）                        | usecase が `ConflictError`・読み直し・「使用済みのコード」に変える。handler には届かない                                                          |
 | `ForeignKeyConstraintError` | service（D1 の外部キー制約）                    | usecase が `InvalidTokenError` に変える（更新と同時にログアウトされたとき）                                                                       |
 | `OauthProviderError`        | service（GitHub / Google の応答）               | handler が `/?error=oauth` へリダイレクトし、状態コードと本文をログに出す                                                                         |
 | `MailError`                 | service（Resend）                               | 応答は変えず、ログに出すだけ。リンクのメールは 202 を返したあとに送る。パスワード変更のお知らせは、失敗しても 204 のまま                          |
-| `DatabaseError`             | service                                         | handler も usecase も catch しない。`app.onError` が原因をログに出して 500 にする。応答のあとの仕事では `runAfterResponse` がログに出す           |
+| `DatabaseError`             | service                                         | handler も usecase も catch しない。`app.onError` が原因をログに出して 500 にする。応答のあとの仕事と日次の処理では、handler がログに出す         |
 | 想定外の例外                | —                                               | `app.onError` が 500 にする                                                                                                                       |
 
 OAuth のコールバックは画面遷移なので、`UnauthorizedError` と `ConflictError` も `/?error=oauth` へのリダイレクトにしている。
@@ -124,50 +144,54 @@ OAuth のコールバックは画面遷移なので、`UnauthorizedError` と `C
 
 登録とパスワード再設定のリンクは、先に 202 を返してから、アドレスを調べて送る（Workers の `waitUntil`）。応答の内容と時間から、登録の有無が分からないようにするため。
 
-このときに投げられたエラーは、handler の try / catch にも `app.onError` にも届かない。handler はもう応答を返しているためで、何もしなければログにも出ないまま消える（ローカルの Miniflare で確かめた）。そこで、この仕事は必ず `src/api/lib/background.ts` の `runAfterResponse` で始め、その中の try / catch で最後に受けてログに出す。
+このときに投げられたエラーは、handler の try / catch にも `app.onError` にも届かない。handler はもう応答を返しているためで、何もしなければログにも出ないまま消える（ローカルの Miniflare で確かめた）。そこで、この仕事を始める 2 つの handler は、`waitUntil` に渡す仕事に `.catch` を付け、失敗をそこで受けてログに出す。応答はもう変えられないので種類では分けず、エラーをそのまま渡す（`cause` に入れた元の原因まで出る）。
 
 ```ts
 // handler: 仕事を始めて、終わりを待たずに応答を返す
-runAfterResponse(c, () =>
-  EmailVerificationUseCase.createEmailVerification({ email: data.email, origin }),
+c.executionCtx.waitUntil(
+  EmailVerificationUseCase.createEmailVerification({
+    email: data.email,
+    origin: new URL(c.req.url).origin,
+  }).catch((error: unknown) => {
+    console.error('メールを送れませんでした', error)
+  }),
 )
 return c.body(null, 202, { 'Cache-Control': 'no-store' })
 ```
 
 ### Effect 版との違い
 
-| 観点                 | 素の TypeScript（このアプリ）                                                                                  | Effect 版                                                                    |
-| -------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| 失敗の表し方         | `throw new XxxError()`                                                                                         | `Schema.TaggedError` を値として返す                                          |
-| 見分け方             | `catch (error)` の `error` は `unknown`。`instanceof` で絞る                                                   | `_tag` を `Match.tag` で分ける                                               |
-| 関数が何で失敗するか | 型に現れない。JSDoc の `@throws` に書くだけで、コンパイラは確かめない                                          | 戻り値の型に現れる                                                           |
-| 対応漏れ             | 気づけない。catch しなかったエラーは `app.onError` で 500 になる                                               | `Match.exhaustive` が型エラーにする                                          |
-| 入力の型             | `type XxxInput = { ... }`。`userId` も `email` もただの `string`                                               | zod の brand。`UserId` に `Email` を渡すと型エラー                           |
-| 500 の扱い           | 投げっぱなしで `app.onError` に集まる（handler ごとに書かなくてよい）                                          | handler ごとに `DatabaseError` を 500 に対応させる                           |
-| 応答のあとの失敗     | `app.onError` に届かないので、`runAfterResponse` の try / catch で受ける。使い忘れても、コンパイラは気づかない | 仕事の失敗も型に現れる。handler が `Match.exhaustive` で種類ごとにログに出す |
-| 途中のエラーの変換   | 変換したい呼び出しを小さな関数に切り出し、その中で try / catch する                                            | `Effect.result` で結果を受け取り、`if (Result.isFailure(…))` で分ける        |
+| 観点                 | 素の TypeScript（このアプリ）                                                                                                   | Effect 版                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| 失敗の表し方         | `throw new XxxError()`                                                                                                          | `Schema.TaggedError` を値として返す                                          |
+| 見分け方             | `catch (error)` の `error` は `unknown`。`instanceof` で絞る                                                                    | `_tag` を `Match.tag` で分ける                                               |
+| 関数が何で失敗するか | 型に現れない。JSDoc の `@throws` に書くだけで、コンパイラは確かめない                                                           | 戻り値の型に現れる                                                           |
+| 対応漏れ             | 気づけない。catch しなかったエラーは `app.onError` で 500 になる                                                                | `Match.exhaustive` が型エラーにする                                          |
+| 入力の型             | `type XxxInput = { ... }`。`userId` も `email` もただの `string`                                                                | zod の brand。`UserId` に `Email` を渡すと型エラー                           |
+| 500 の扱い           | 投げっぱなしで `app.onError` に集まる（handler ごとに書かなくてよい）                                                           | handler ごとに `DatabaseError` を 500 に対応させる                           |
+| 応答のあとの失敗     | `app.onError` に届かないので、handler が `waitUntil` に渡す仕事に `.catch` を付けて受ける。付け忘れても、コンパイラは気づかない | 仕事の失敗も型に現れる。handler が `Match.exhaustive` で種類ごとにログに出す |
+| 途中のエラーの変換   | そこから先を try で囲み、catch で変換したいエラーだけを別のエラーに変える。残りは投げ直す                                       | `Effect.result` で結果を受け取り、`if (Result.isFailure(…))` で分ける        |
 
 ## テスト
 
-テストは Vite+（`vp test`）で動かし、対象のファイルの隣に `*.test.ts` を置く。
+単体テストは Vite+（`vp test`）で動かし、対象のファイルの隣に `*.test.ts` を置く。
 
 | 層                         | やり方                                                                                                                                                                                                                                   |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `domain/`                  | 純粋関数をそのまま呼ぶ                                                                                                                                                                                                                   |
 | `services/`                | 本物の D1（Miniflare のインメモリ）に読み書きする。GitHub / Google / Resend への `fetch` だけを偽物にする                                                                                                                                |
 | `usecases/`                | 本物の service と D1 で通す。時計を進めて期限を確かめ、競合は service を 1 回だけ差し替えて再現する。メールは偽の Resend で受け取り、本文のリンクからトークンを読む。間違ったコードを同時に 30 個送り、確かめるのが 5 個だけなことも見る |
-| `handlers/`・`middleware/` | usecase を `vi.mock` で差し替え、エラーの class ごとの応答（401・403・409・429・リダイレクト・500）と Cookie を確かめる                                                                                                                  |
-| `lib/background.ts`        | 応答のあとに続けた仕事の失敗が、種類ごとにログに出て、外に漏れないことを確かめる                                                                                                                                                         |
+| `handlers/`・`middleware/` | usecase を `vi.mock` で差し替え、エラーの class ごとの応答（401・403・409・429・リダイレクト・500）と Cookie を確かめる。応答のあとに続けた仕事の失敗が、ログに出ることも見る                                                            |
 | `data/env.ts`              | 環境変数を差し替えて読み込み直し、無い・空・不正な変数があると起動時に落ちて何を設定するかを伝えることと、鍵がメッセージに出ないことを確かめる                                                                                           |
 
-- `vitest.config.ts` が `cloudflare:workers` を `test/cloudflare-workers.ts` に差し替える。`env.DB` は Miniflare の D1 で、`migrations/` の SQL を流してある。鍵はテストファイルごとに作る
+- `vitest.config.ts` が `cloudflare:workers` を `test/cloudflare-workers.ts` に差し替える。`env.DB` は Miniflare の D1 で、`migrations/` の SQL を流してある。回数制限は、数えるだけの偽物にしてある。鍵はテストファイルごとに作る
 - テストごとに `users` と `user_tmp`（仮登録）を空にする（ほかのテーブルは `ON DELETE CASCADE` で消える）
 - 認証アプリの代わりは otpauth（`test/users.ts`）。Resend の SDK は本物を動かし、`fetch` だけを差し替える（`test/mails.ts`）
 - DB の失敗（`DatabaseError`）は、Drizzle の `db.batch` / `db.select` を投げるように差し替えて起こす。一意制約と外部キー制約は本物の D1 で起こす
 - カバレッジの対象は `src/api`（生成される `routes/` を除く）と `src/data`。しきい値は 100%
 - Node 24 では `Uint8Array.prototype.toBase64` などに V8 のフラグ（`--js-base-64`）が要るので、`vitest.config.ts` の `execArgv` で渡している。このフラグで有効になる `toBase64` / `toHex` は、`subarray` で作ったビューをバッファの先頭から読んでしまう（Workers では正しく動く）。jose が JWE でその形のビューを使うので、`test/base64.ts` が直している
 
-画面（`src/routes`・`src/features`・`src/components`）のテストは無い。
+画面と、ビルドした Worker の全体は、E2E が確かめる。3 アプリ共通で、リポジトリ直下の [`e2e/`](../../e2e/README.md) にある（直下で `pnpm e2e`）。カバレッジは画面と Worker の `src/` を合わせて 100%。
 
 ## 画面（Panda CSS）
 
@@ -186,5 +210,4 @@ import { css } from 'styled-system/css'
 
 ## 含めていないもの
 
-- E2E と画面のテスト
-- Effect 版の README「[含めていないもの](../zod-openapi-hono-auth-effect/README.md#含めていないもの)」と同じもの（IP アドレスごとの回数制限、リカバリーコードの再発行、期限切れの行の掃除など）
+Effect 版の README「[含めていないもの](../zod-openapi-hono-auth-effect/README.md#含めていないもの)」と同じ（IP アドレスごとの回数制限、漏れたパスワードとの照合、リカバリーコードの再発行、端末をログアウトさせる前の再認証、セキュリティヘッダーなど）。

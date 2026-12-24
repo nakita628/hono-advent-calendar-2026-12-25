@@ -46,6 +46,9 @@ import * as SessionUseCase from '@/api/usecases'
  *   else アドレスかパスワードが違う
  *     U-->>H: InvalidCredentials
  *     H-->>C: 401 problem
+ *   else 同じアドレスへの試行が多すぎる
+ *     U-->>H: TooManyLoginAttempts
+ *     H-->>C: 429 problem + Retry-After
  *   else データベースの失敗
  *     U-->>H: DatabaseError
  *     H-->>C: 500 problem
@@ -54,7 +57,11 @@ import * as SessionUseCase from '@/api/usecases'
  */
 export const postSessionRouteHandler: RouteHandler<typeof postSessionRoute, Env> = (c) => {
   const data = c.req.valid('json')
-  return SessionUseCase.createSession({ email: data.email, password: data.password }).match(
+  return SessionUseCase.createSession({
+    email: data.email,
+    password: data.password,
+    userAgent: c.var.userAgent,
+  }).match(
     (result) => {
       switch (result.type) {
         case 'secondFactor':
@@ -105,8 +112,22 @@ export const postSessionRouteHandler: RouteHandler<typeof postSessionRoute, Env>
             401,
             { 'Content-Type': 'application/problem+json' },
           )
+        case 'TooManyLoginAttempts':
+          return c.json(
+            {
+              type: '/problems/too-many-requests',
+              title: 'Too Many Requests',
+              status: 429,
+              detail: 'ログインの試行が多すぎます。1 分ほど待ってからやり直してください。',
+              instance: c.req.path,
+            } as const,
+            429,
+            {
+              'Content-Type': 'application/problem+json',
+              'Retry-After': String(error.retryAfter),
+            },
+          )
         case 'DatabaseError':
-          // oxlint-disable-next-line no-console
           console.error('データベースエラー', error.cause)
           return c.json(
             {
@@ -155,7 +176,6 @@ export const deleteSessionRouteHandler: RouteHandler<typeof deleteSessionRoute, 
       return c.body(null, 204)
     },
     (error) => {
-      // oxlint-disable-next-line no-console
       console.error('データベースエラー', error.cause)
       return c.json(
         {
@@ -216,6 +236,7 @@ export const postSessionSecondFactorRouteHandler: RouteHandler<
   return SecondFactorUseCase.createSessionSecondFactor({
     secondFactorToken: data['__Host-second_factor_token'],
     code: data.code,
+    userAgent: c.var.userAgent,
   }).match(
     (session) => {
       setCookie(c, ACCESS_TOKEN_COOKIE, session.accessToken, {
@@ -282,7 +303,6 @@ export const postSessionSecondFactorRouteHandler: RouteHandler<
             },
           )
         case 'DatabaseError':
-          // oxlint-disable-next-line no-console
           console.error('データベースエラー', error.cause)
           return c.json(
             {

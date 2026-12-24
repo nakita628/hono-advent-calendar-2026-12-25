@@ -4,6 +4,7 @@ node_modules
 
 # build output
 dist
+dist-docs
 *.tsbuildinfo
 
 # Cloudflare: cf build output + generated Worker types, local state

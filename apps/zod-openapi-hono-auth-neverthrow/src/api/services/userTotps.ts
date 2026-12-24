@@ -259,13 +259,10 @@ const CreateTotpInput = z
  */
 export const createTotp = (input: z.infer<typeof CreateTotpInput>) =>
   safeTry(async function* () {
-    const codeHashes = await Promise.all(input.recoveryCodes.map((code) => sha256(code)))
-    const recoveryCodes = codeHashes.flatMap((codeHash) =>
-      codeHash === null ? [] : [{ userId: input.userId, codeHash, createdAt: input.now }],
-    )
-    if (recoveryCodes.length !== input.recoveryCodes.length) {
-      throw new Error('この環境では SHA-256 を使えません')
-    }
+    const codeHashes = z
+      .array(z.string())
+      .readonly()
+      .parse(await Promise.all(input.recoveryCodes.map((code) => sha256(code))))
     yield* ResultAsync.fromPromise(
       db.batch([
         db.insert(userTotp).values({
@@ -277,7 +274,13 @@ export const createTotp = (input: z.infer<typeof CreateTotpInput>) =>
         db
           .insert(userTotpUse)
           .values({ userId: input.userId, counter: input.counter, createdAt: input.now }),
-        db.insert(userTotpRecoveryCode).values(recoveryCodes),
+        db.insert(userTotpRecoveryCode).values(
+          codeHashes.map((codeHash) => ({
+            userId: input.userId,
+            codeHash,
+            createdAt: input.now,
+          })),
+        ),
       ]),
       (cause) =>
         cause instanceof Error && cause.message.includes('UNIQUE constraint failed')
@@ -577,10 +580,7 @@ const DeleteRecoveryCodeInput = z
  */
 export const deleteRecoveryCode = (input: z.infer<typeof DeleteRecoveryCodeInput>) =>
   safeTry(async function* () {
-    const codeHash = await sha256(input.code)
-    if (codeHash === null) {
-      throw new Error('この環境では SHA-256 を使えません')
-    }
+    const codeHash = z.string().parse(await sha256(input.code))
     const rows = yield* ResultAsync.fromPromise(
       db
         .delete(userTotpRecoveryCode)

@@ -1,5 +1,6 @@
 packages:
   - apps/*
+  - e2e
   - packages/*
 
 # Versions shared by several apps are decided once here (`catalog:` in package.json).

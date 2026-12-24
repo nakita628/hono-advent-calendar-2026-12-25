@@ -1,10 +1,10 @@
+import { sha256 } from 'hono/utils/crypto'
 import { describe, expect, test, vi } from 'vite-plus/test'
 
 import { DatabaseError, UniqueConstraintError } from '@/api/errors'
 import { db } from '@/api/infra'
 import { userTotp, userTotpFailure, userTotpRecoveryCode, userTotpTmp, userTotpUse } from '@/db'
 
-import { hashSha256 } from './hashes'
 import { createUser } from './users'
 import {
   createTotp,
@@ -173,8 +173,8 @@ describe('createTotp', () => {
         .select({ userId: userTotpRecoveryCode.userId, codeHash: userTotpRecoveryCode.codeHash })
         .from(userTotpRecoveryCode),
     ).resolves.toStrictEqual([
-      { userId, codeHash: await hashSha256({ value: 'JBSW-Y3DP-EHPK-3PXP' }) },
-      { userId, codeHash: await hashSha256({ value: 'KRSX-G5BA-ONSW-G4TF' }) },
+      { userId, codeHash: await sha256('JBSW-Y3DP-EHPK-3PXP') },
+      { userId, codeHash: await sha256('KRSX-G5BA-ONSW-G4TF') },
     ])
   })
 
@@ -194,6 +194,23 @@ describe('createTotp', () => {
     ).resolves.toStrictEqual([{ encryptedSecret: 'encrypted-secret-of-taro@example.com' }])
     await expect(db.select().from(userTotpUse)).resolves.toHaveLength(1)
     await expect(db.select().from(userTotpRecoveryCode)).resolves.toHaveLength(2)
+  })
+
+  test('Web Crypto API が無い環境では、リカバリーコードをハッシュ無しで保存せずに失敗する', async () => {
+    const userId = await register()
+    vi.stubGlobal('crypto', {})
+    await expect(
+      createTotp({
+        userId,
+        encryptedSecret: 'secret-1',
+        counter: COUNTER,
+        recoveryCodes: RECOVERY_CODES,
+        now: NOW,
+      }),
+    ).rejects.toThrow('expected string, received null')
+    vi.unstubAllGlobals()
+    await expect(db.select().from(userTotp)).resolves.toStrictEqual([])
+    await expect(db.select().from(userTotpRecoveryCode)).resolves.toStrictEqual([])
   })
 
   test('それ以外の失敗は、原因を持った DatabaseError になる', async () => {
@@ -485,7 +502,15 @@ describe('deleteRecoveryCode', () => {
     await expect(deleteRecoveryCode({ userId, code: 'JBSW-Y3DP-EHPK-3PXP' })).resolves.toBe(true)
     await expect(
       db.select({ codeHash: userTotpRecoveryCode.codeHash }).from(userTotpRecoveryCode),
-    ).resolves.toStrictEqual([{ codeHash: await hashSha256({ value: 'KRSX-G5BA-ONSW-G4TF' }) }])
+    ).resolves.toStrictEqual([{ codeHash: await sha256('KRSX-G5BA-ONSW-G4TF') }])
+  })
+
+  test('Web Crypto API が無い環境では、ハッシュ無しで探さずに失敗する', async () => {
+    const userId = await registerWithTotp()
+    vi.stubGlobal('crypto', {})
+    await expect(deleteRecoveryCode({ userId, code: 'JBSW-Y3DP-EHPK-3PXP' })).rejects.toThrow(
+      'expected string, received null',
+    )
   })
 
   test('コードが使えるのは 1 回だけ: 2 回目は false', async () => {

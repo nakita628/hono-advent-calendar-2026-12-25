@@ -18,9 +18,6 @@ const ignorePatterns = [
   '.cloudflare/**',
 ]
 
-// `services` と `services/jwt`。エイリアスでも相対パスでも。
-const dirs = (...names: string[]) => names.flatMap((name) => [`**/${name}`, `**/${name}/**`])
-
 // src/api の各層が import してはいけないもの。依存の向きは 1 方向。
 //
 //   handlers  →  usecases  →  services  →  infra
@@ -30,6 +27,9 @@ const dirs = (...names: string[]) => names.flatMap((name) => [`**/${name}`, `**/
 // ミドルウェアは、トークンの service と更新の usecase を呼ぶ。`constants`・`errors`・`lib` はどの
 // 層にも依存しない。main.tsp から生成したスキーマ（`@/api/routes`）は HTTP の契約なので、使うのは
 // handler（と、それをルートに結び付ける src/api/index.ts）だけ。
+//
+// 同じ名前を 2 行に書くのは、`services` と `services/jwt` の両方に当てるため。エイリアスでも相対パス
+// でも当たる。
 const layers = [
   {
     files: ['src/api/domain/**'],
@@ -50,7 +50,8 @@ const layers = [
     excludeFiles: ['src/api/usecases/index.ts'],
     group: [
       './*',
-      ...dirs('usecases', 'infra', 'handlers', 'middleware', 'routes'),
+      '**/{usecases,infra,handlers,middleware,routes}',
+      '**/{usecases,infra,handlers,middleware,routes}/**',
       '@/data',
       '@/db',
       'hono',
@@ -65,23 +66,40 @@ const layers = [
   {
     files: ['src/api/services/**'],
     excludeFiles: ['src/api/services/index.ts'],
-    group: ['./*', ...dirs('services', 'usecases', 'domain', 'handlers', 'middleware', 'routes')],
+    group: [
+      './*',
+      '**/{services,usecases,domain,handlers,middleware,routes}',
+      '**/{services,usecases,domain,handlers,middleware,routes}/**',
+    ],
     message:
       'service の仕事は 1 つだけ。ほかの service・usecase・handler・domain のことは知らない。',
   },
   {
     files: ['src/api/handlers/**'],
-    group: [...dirs('services', 'domain', 'infra', 'middleware'), '@/data', '@/db'],
+    group: [
+      '**/{services,domain,infra,middleware}',
+      '**/{services,domain,infra,middleware}/**',
+      '@/data',
+      '@/db',
+    ],
     message: 'handler が呼ぶのは usecase 1 つ。service・domain・データベースには直接触れない。',
   },
   {
     files: ['src/api/middleware/**'],
-    group: [...dirs('domain', 'infra', 'handlers', 'routes'), '@/data', '@/db'],
+    group: [
+      '**/{domain,infra,handlers,routes}',
+      '**/{domain,infra,handlers,routes}/**',
+      '@/data',
+      '@/db',
+    ],
     message: 'ミドルウェアが呼んでよいのは、トークンの service と更新の usecase だけ。',
   },
   {
     files: ['src/api/infra/**'],
-    group: dirs('usecases', 'services', 'domain', 'handlers', 'middleware', 'routes'),
+    group: [
+      '**/{usecases,services,domain,handlers,middleware,routes}',
+      '**/{usecases,services,domain,handlers,middleware,routes}/**',
+    ],
     message: 'infra は、自分より上の層のことを知らない。',
   },
   {

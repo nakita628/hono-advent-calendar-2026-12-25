@@ -31,9 +31,21 @@ const PUBLIC_OPERATIONS: ReadonlySet<string> = new Set([
 ])
 
 /**
+ * リクエストを送ったブラウザの User-Agent を、`c.var.userAgent` に入れる。ログインを始める handler が、
+ * 持ち主が端末を見分けられるように、ログインと一緒に残す。
+ *
+ * 長すぎるもの（512 文字を超えるもの）は切り詰める。目安に残すだけの値なので、無くても長くても、
+ * ログインは断らない。
+ */
+export const clientInfo = createMiddleware<Env>(async (c, next) => {
+  c.set('userAgent', c.req.header('User-Agent')?.slice(0, 512))
+  return next()
+})
+
+/**
  * API の認証の関門。ログイン中のユーザーからのリクエストだけを通し、handler のために `c.var.userId`
- * （`UserId` のブランド付き）を設定する。ブラウザはトークンを持たない。どちらのトークンも
- * HttpOnly の Cookie で、更新はここで行う。
+ * と `c.var.deviceId`（`UserId` と `DeviceId` のブランド付き）を設定する。ブラウザはトークンを
+ * 持たない。どちらのトークンも HttpOnly の Cookie で、更新はここで行う。
  *
  * - アクセストークン（5 分）は署名だけで検証する。データベースには触れない。
  * - 無い、または検証を通らないときは、リフレッシュトークンでログインを続ける（`refreshSession`）。
@@ -51,7 +63,7 @@ const PUBLIC_OPERATIONS: ReadonlySet<string> = new Set([
  *   B -- はい --> N[次へ]
  *   B -- いいえ --> C[Cache-Control: no-store]
  *   C --> D{verifyAccessToken を通るか}
- *   D -- はい --> G[c.set userId] --> N
+ *   D -- はい --> G["c.set userId, deviceId"] --> N
  *   D -- いいえ --> R{リフレッシュトークンの Cookie があるか}
  *   R -- いいえ --> E[401 problem。Cookie を削除]
  *   R -- はい --> F{refreshSession}
@@ -73,6 +85,7 @@ export const auth = createMiddleware<Env>(async (c, next) => {
     )
     if (Result.isSuccess(verified)) {
       c.set('userId', verified.success.userId)
+      c.set('deviceId', verified.success.deviceId)
       return next()
     }
     // 期限切れは普通に起こる。それ以外の理由で通らないトークンは、調べる価値がある。
@@ -145,5 +158,6 @@ export const auth = createMiddleware<Env>(async (c, next) => {
     maxAge: REFRESH_TOKEN_MAX_AGE,
   })
   c.set('userId', refreshed.success.userId)
+  c.set('deviceId', refreshed.success.deviceId)
   return next()
 })

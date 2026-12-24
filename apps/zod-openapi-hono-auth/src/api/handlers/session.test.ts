@@ -62,10 +62,12 @@ describe('POST /api/session', () => {
     vi.mocked(SessionUseCase.createSession).mockResolvedValue(session)
     await send('POST', '/api/session', {
       json: { email: ' Taro@Example.COM ', password: ' Pass ' },
+      headers: { 'User-Agent': 'Mozilla/5.0' },
     })
     expect(SessionUseCase.createSession).toHaveBeenCalledExactlyOnceWith({
       email: 'taro@example.com',
       password: ' Pass ',
+      userAgent: 'Mozilla/5.0',
     })
   })
 
@@ -79,6 +81,23 @@ describe('POST /api/session', () => {
     expect(res.headers.getSetCookie()).toStrictEqual([])
     await expect(res.json()).resolves.toStrictEqual(
       unauthorizedProblem('/api/session', 'メールアドレスまたはパスワードが違います。'),
+    )
+  })
+
+  test('TooManyRequestsError: 429 の problem と、待つ秒数の Retry-After を返す', async () => {
+    vi.mocked(SessionUseCase.createSession).mockRejectedValue(
+      new TooManyRequestsError({ retryAfter: 60 }),
+    )
+    const res = await send('POST', '/api/session', { json })
+    expect(res.status).toBe(429)
+    expect(res.headers.get('Content-Type')).toBe('application/problem+json')
+    expect(res.headers.get('Retry-After')).toBe('60')
+    expect(res.headers.getSetCookie()).toStrictEqual([])
+    await expect(res.json()).resolves.toStrictEqual(
+      tooManyRequestsProblem(
+        '/api/session',
+        'ログインの試行が多すぎます。1 分ほど待ってからやり直してください。',
+      ),
     )
   })
 
@@ -186,10 +205,15 @@ describe('POST /api/session/second-factor', () => {
     ['リカバリーコードは大文字にする', 'jbsw-y3dp-ehpk-3pxp', 'JBSW-Y3DP-EHPK-3PXP'],
   ])('usecase に、Cookie のトークンとコードを渡す: %s', async (_name, entered, code) => {
     vi.mocked(SecondFactorUseCase.createSessionSecondFactor).mockResolvedValue(session)
-    await send('POST', path, { json: { code: entered }, cookies })
+    await send('POST', path, {
+      json: { code: entered },
+      cookies,
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+    })
     expect(SecondFactorUseCase.createSessionSecondFactor).toHaveBeenCalledExactlyOnceWith({
       secondFactorToken: 'second-factor-token',
       code,
+      userAgent: 'Mozilla/5.0',
     })
   })
 

@@ -1,10 +1,15 @@
-import { createFileRoute, useLocation } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { css } from 'styled-system/css'
 
 import { RouteLink } from '@/components/button'
 import { PasswordResetForm } from '@/features/auth/password-reset-form'
 
-export const Route = createFileRoute('/reset-password')({ component: RouteComponent })
+export const Route = createFileRoute('/reset-password')({
+  // トークンは、この画面を開いたときに読んでおく。描くたびに URL から読むと、次の画面に移り始めた
+  // 時点でもう消えていて、移り終わるまで「リンクが正しくありません」と出てしまう。
+  beforeLoad: ({ location }) => ({ token: new URLSearchParams(location.hash).get('token') }),
+  component: RouteComponent,
+})
 
 /**
  * パスワード再設定のメールのリンク先（`/reset-password#token=...`）。
@@ -13,9 +18,7 @@ export const Route = createFileRoute('/reset-password')({ component: RouteCompon
  * リクエストまで、ブラウザの外に出ない。
  */
 function RouteComponent() {
-  const token = useLocation({
-    select: (location) => new URLSearchParams(location.hash).get('token'),
-  })
+  const { token } = Route.useRouteContext()
   return (
     <main className={css({ mx: 'auto', maxW: 'sm', p: '8' })}>
       {token === null ? (

@@ -1,4 +1,4 @@
-import { bindings, defineConfig } from 'cf/config'
+import { bindings, defineConfig, triggers } from 'cf/config'
 
 export default defineConfig({
   worker: {
@@ -10,10 +10,24 @@ export default defineConfig({
       notFoundHandling: 'single-page-application',
       runWorkerFirst: ['/api/*'],
     },
+    triggers: [
+      // 1 日 1 回、退会したユーザーのデータと期限の切れた行を消す（UTC。日本時間の 3 時）。
+      triggers.scheduled({ schedule: '0 18 * * *' }),
+    ],
     env: {
       DB: bindings.d1({
         name: 'zod-openapi-hono-auth-effect',
         id: '00000000000000000000000000000000',
+      }),
+      // メールアドレスごとの回数制限。`namespace` は、Cloudflare のアカウントの中でほかと重ならない
+      // 番号にする（同じ番号どうしは、別の Worker とも回数を共有する）。
+      LOGIN_RATE_LIMITER: bindings.rateLimit({
+        namespace: '1003',
+        simple: { limit: 10, period: 60 },
+      }),
+      MAIL_RATE_LIMITER: bindings.rateLimit({
+        namespace: '1004',
+        simple: { limit: 5, period: 60 },
       }),
       JWT_PRIVATE_KEY: bindings.secret(),
       JWT_PUBLIC_KEYS: bindings.secret(),

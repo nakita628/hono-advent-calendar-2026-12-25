@@ -11,6 +11,5 @@
       "@/*": ["./src/*"]
     }
   },
-  // e2e/ はいまは外している。テストがまだ、Cookie だけにする前の API を対象にしているため。
   "include": ["src", "scripts", "*.ts", ".cloudflare/types"]
 }

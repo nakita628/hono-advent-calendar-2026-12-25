@@ -33,6 +33,8 @@ type CreateGithubSessionInput = {
   readonly verifier: string | undefined
   /** 認可リクエストと同じコールバックの URL */
   readonly redirectUri: string
+  /** ログインに使ったブラウザの User-Agent。送ってこなければ undefined */
+  readonly userAgent: string | undefined
 }
 
 /**
@@ -68,7 +70,31 @@ export async function createGithubSession(input: CreateGithubSessionInput) {
   })
   const profile = OauthDomain.makeGithubProfile(account)
   const registered = await UserService.readUserByGithubId({ githubId: profile.githubId })
-  const user = registered ?? (await createGithubUser(profile))
+  if (registered === undefined) {
+    if (profile.email === undefined) {
+      throw new UnauthorizedError('このアカウントには確認済みのメールアドレスがありません。')
+    }
+    const taken = await UserService.readUserByEmail({ email: profile.email })
+    if (taken !== undefined) {
+      throw new ConflictError('このメールアドレスはすでに登録されています。')
+    }
+    try {
+      await UserService.createGithubUser({
+        githubId: profile.githubId,
+        name: profile.name,
+        email: profile.email,
+      })
+    } catch (error) {
+      // 同じアカウントのコールバックが同時に 2 つ届くと、2 つ目の挿入が GitHub のユーザー ID の
+      // 一意制約に当たる。そのときは、1 つ目が登録したユーザーを次で読む。
+      if (!(error instanceof UniqueConstraintError)) throw error
+    }
+  }
+  const user = registered ?? (await UserService.readUserByGithubId({ githubId: profile.githubId }))
+  if (user === undefined) {
+    // 当たったのはメールアドレスの一意制約。その間に、別のアカウントがそのアドレスを取った。
+    throw new ConflictError('このメールアドレスはすでに登録されています。')
+  }
   if (user.totpEnabled) {
     const secondFactorToken = await JwtService.signSecondFactorToken({ userId: user.id })
     return { type: 'second-factor', secondFactor: 'totp', secondFactorToken } as const
@@ -81,11 +107,15 @@ export async function createGithubSession(input: CreateGithubSessionInput) {
   })
   const family = await RefreshTokenService.createRefreshTokenFamily({
     userId: user.id,
+    userAgent: input.userAgent,
     now,
     familyExpiresAt: expiry.familyExpiresAt,
     expiresAt: expiry.expiresAt,
   })
-  const accessToken = await JwtService.signAccessToken({ userId: user.id })
+  const accessToken = await JwtService.signAccessToken({
+    userId: user.id,
+    deviceId: family.familyId,
+  })
   const refreshToken = await JwtService.signRefreshToken({
     userId: user.id,
     familyId: family.familyId,
@@ -94,47 +124,6 @@ export async function createGithubSession(input: CreateGithubSessionInput) {
     expiresAt: family.expiresAt,
   })
   return { type: 'session', accessToken, refreshToken } as const
-}
-
-type CreateGithubUserInput = {
-  /** GitHub のユーザー ID（変わらない） */
-  readonly githubId: string
-  /** 表示名 */
-  readonly name: string
-  /** 確認済みのプライマリのメールアドレス。無ければ undefined */
-  readonly email: string | undefined
-}
-
-/**
- * GitHub の初回ログインのユーザーを登録する（createGithubSession の後半）。
- *
- * 同じアカウントのコールバックが同時に 2 つ届くことがある。どちらもユーザーを見つけられず、
- * 2 つ目の挿入が GitHub のユーザー ID の一意制約に当たる。その場合は、1 つ目が登録した
- * ユーザーを読み直して使う。当たったのがメールアドレスの一意制約なら、その間に別の
- * アカウントがそのアドレスを取ったということなので、直前の確認と同じ ConflictError にする。
- */
-async function createGithubUser(input: CreateGithubUserInput) {
-  if (input.email === undefined) {
-    throw new UnauthorizedError('このアカウントには確認済みのメールアドレスがありません。')
-  }
-  const taken = await UserService.readUserByEmail({ email: input.email })
-  if (taken !== undefined) {
-    throw new ConflictError('このメールアドレスはすでに登録されています。')
-  }
-  try {
-    return await UserService.createGithubUser({
-      githubId: input.githubId,
-      name: input.name,
-      email: input.email,
-    })
-  } catch (error) {
-    if (!(error instanceof UniqueConstraintError)) throw error
-  }
-  const raced = await UserService.readUserByGithubId({ githubId: input.githubId })
-  if (raced === undefined) {
-    throw new ConflictError('このメールアドレスはすでに登録されています。')
-  }
-  return raced
 }
 
 type CreateGoogleAuthorizationInput = {
@@ -162,6 +151,8 @@ type CreateGoogleSessionInput = {
   readonly verifier: string | undefined
   /** 認可リクエストと同じコールバックの URL */
   readonly redirectUri: string
+  /** ログインに使ったブラウザの User-Agent。送ってこなければ undefined */
+  readonly userAgent: string | undefined
 }
 
 /**
@@ -197,7 +188,32 @@ export async function createGoogleSession(input: CreateGoogleSessionInput) {
   })
   const profile = OauthDomain.makeGoogleProfile(account)
   const registered = await UserService.readUserByGoogleSub({ googleSub: profile.googleSub })
-  const user = registered ?? (await createGoogleUser(profile))
+  if (registered === undefined) {
+    if (profile.email === undefined) {
+      throw new UnauthorizedError('このアカウントには確認済みのメールアドレスがありません。')
+    }
+    const taken = await UserService.readUserByEmail({ email: profile.email })
+    if (taken !== undefined) {
+      throw new ConflictError('このメールアドレスはすでに登録されています。')
+    }
+    try {
+      await UserService.createGoogleUser({
+        googleSub: profile.googleSub,
+        name: profile.name,
+        email: profile.email,
+      })
+    } catch (error) {
+      // 同じアカウントのコールバックが同時に 2 つ届くと、2 つ目の挿入が Google のアカウント ID の
+      // 一意制約に当たる。そのときは、1 つ目が登録したユーザーを次で読む。
+      if (!(error instanceof UniqueConstraintError)) throw error
+    }
+  }
+  const user =
+    registered ?? (await UserService.readUserByGoogleSub({ googleSub: profile.googleSub }))
+  if (user === undefined) {
+    // 当たったのはメールアドレスの一意制約。その間に、別のアカウントがそのアドレスを取った。
+    throw new ConflictError('このメールアドレスはすでに登録されています。')
+  }
   if (user.totpEnabled) {
     const secondFactorToken = await JwtService.signSecondFactorToken({ userId: user.id })
     return { type: 'second-factor', secondFactor: 'totp', secondFactorToken } as const
@@ -210,11 +226,15 @@ export async function createGoogleSession(input: CreateGoogleSessionInput) {
   })
   const family = await RefreshTokenService.createRefreshTokenFamily({
     userId: user.id,
+    userAgent: input.userAgent,
     now,
     familyExpiresAt: expiry.familyExpiresAt,
     expiresAt: expiry.expiresAt,
   })
-  const accessToken = await JwtService.signAccessToken({ userId: user.id })
+  const accessToken = await JwtService.signAccessToken({
+    userId: user.id,
+    deviceId: family.familyId,
+  })
   const refreshToken = await JwtService.signRefreshToken({
     userId: user.id,
     familyId: family.familyId,
@@ -223,42 +243,4 @@ export async function createGoogleSession(input: CreateGoogleSessionInput) {
     expiresAt: family.expiresAt,
   })
   return { type: 'session', accessToken, refreshToken } as const
-}
-
-type CreateGoogleUserInput = {
-  /** Google のアカウント ID（`sub`。変わらない） */
-  readonly googleSub: string
-  /** 表示名 */
-  readonly name: string
-  /** 確認済みのメールアドレス。無ければ undefined */
-  readonly email: string | undefined
-}
-
-/**
- * Google の初回ログインのユーザーを登録する（createGoogleSession の後半）。一意制約の扱いは
- * createGithubUser と同じ。同時に届いたコールバックが登録したユーザーは読み直し、その間に
- * 取られたアドレスは ConflictError にする。
- */
-async function createGoogleUser(input: CreateGoogleUserInput) {
-  if (input.email === undefined) {
-    throw new UnauthorizedError('このアカウントには確認済みのメールアドレスがありません。')
-  }
-  const taken = await UserService.readUserByEmail({ email: input.email })
-  if (taken !== undefined) {
-    throw new ConflictError('このメールアドレスはすでに登録されています。')
-  }
-  try {
-    return await UserService.createGoogleUser({
-      googleSub: input.googleSub,
-      name: input.name,
-      email: input.email,
-    })
-  } catch (error) {
-    if (!(error instanceof UniqueConstraintError)) throw error
-  }
-  const raced = await UserService.readUserByGoogleSub({ googleSub: input.googleSub })
-  if (raced === undefined) {
-    throw new ConflictError('このメールアドレスはすでに登録されています。')
-  }
-  return raced
 }

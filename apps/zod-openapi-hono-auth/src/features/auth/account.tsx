@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { css } from 'styled-system/css'
 
 import { Button } from '@/components/button'
+import { Devices } from '@/features/auth/devices'
 import { TwoStepVerification } from '@/features/auth/two-step-verification'
 import { getMeKey, useDeleteMe, useDeleteSession } from '@/hooks'
 
@@ -16,13 +17,15 @@ type AccountProps = {
 }
 
 /**
- * ログイン中のユーザーのアカウント。2 段階認証の設定と、ログアウトと退会のボタンを持つ。
+ * ログイン中のユーザーのアカウント。2 段階認証の設定、ログイン中の端末の一覧と、ログアウトと退会の
+ * ボタンを持つ。
  *
  * ログアウトと退会の後は、どちらもサーバーが Cookie を消しているので、ページは `GET /api/me` を
  * 取り直す。返ってきた 401 でフォームが表示される。
  *
  * 退会は取り消せないので、先に確認する。ボタンはページ内に確認を開き、その中の「退会する」
- * ボタンだけがリクエストを送る。
+ * ボタンだけがリクエストを送る。確認はページのいちばん下に開くので、「キャンセル」にフォーカスを移し、
+ * 小さい画面でも見えるところまで動かす。
  */
 export function Account(props: AccountProps) {
   const queryClient = useQueryClient()
@@ -40,6 +43,7 @@ export function Account(props: AccountProps) {
       <h1 className={css({ fontSize: '2xl', fontWeight: 'bold' })}>ようこそ、{props.name} さん</h1>
       <p className={css({ color: 'gray.600' })}>{props.email}</p>
       <TwoStepVerification totpEnabled={props.totpEnabled} />
+      <Devices />
       <Button
         disabled={isPending}
         onClick={() => {
@@ -66,6 +70,7 @@ export function Account(props: AccountProps) {
           <div className={css({ display: 'flex', justifyContent: 'flex-end', gap: '2' })}>
             <Button
               variant="outline"
+              autoFocus
               disabled={isPending}
               onClick={() => {
                 setIsConfirmingLeave(false)

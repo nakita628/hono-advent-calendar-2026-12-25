@@ -14,6 +14,8 @@ type CreateUserInput = {
   readonly name: string
   /** 平文のパスワード。ここでハッシュ化する */
   readonly password: string
+  /** ログインに使ったブラウザの User-Agent。送ってこなければ undefined */
+  readonly userAgent: string | undefined
 }
 
 /**
@@ -38,46 +40,38 @@ export async function createUser(input: CreateUserInput) {
     throw new UnauthorizedError('リンクが無効か、期限が切れています。')
   }
   const hashedPassword = await PasswordService.hashPassword({ password: input.password })
-  const user = await registerUser({ name: input.name, email: tmp.email, hashedPassword })
-  const expiry = RefreshTokenDomain.makeRefreshTokenFamilyExpiry({
-    now,
-    maxAge: REFRESH_TOKEN_MAX_AGE,
-    familyMaxAge: REFRESH_TOKEN_FAMILY_MAX_AGE,
-  })
-  const family = await RefreshTokenService.createRefreshTokenFamily({
-    userId: user.id,
-    now,
-    familyExpiresAt: expiry.familyExpiresAt,
-    expiresAt: expiry.expiresAt,
-  })
-  const accessToken = await JwtService.signAccessToken({ userId: user.id })
-  const refreshToken = await JwtService.signRefreshToken({
-    userId: user.id,
-    familyId: family.familyId,
-    tokenId: family.tokenId,
-    issuedAt: family.createdAt,
-    expiresAt: family.expiresAt,
-  })
-  return { user, accessToken, refreshToken }
-}
-
-type RegisterUserInput = {
-  /** 表示名 */
-  readonly name: string
-  /** 確認済みのメールアドレス。仮登録のユーザー（`user_tmp`）から読んだもの */
-  readonly email: string
-  /** パスワードの bcrypt ハッシュ */
-  readonly hashedPassword: string
-}
-
-/**
- * 登録するユーザーを挿入する（createUser の一部）。メールアドレスの一意制約に当たった場合は、
- * メールを送ってからリンクが開かれるまでの間に、そのアドレスが登録されている（ConflictError）。
- */
-async function registerUser(input: RegisterUserInput) {
   try {
-    return await UserService.createUser(input)
+    const user = await UserService.createUser({
+      name: input.name,
+      email: tmp.email,
+      hashedPassword,
+    })
+    const expiry = RefreshTokenDomain.makeRefreshTokenFamilyExpiry({
+      now,
+      maxAge: REFRESH_TOKEN_MAX_AGE,
+      familyMaxAge: REFRESH_TOKEN_FAMILY_MAX_AGE,
+    })
+    const family = await RefreshTokenService.createRefreshTokenFamily({
+      userId: user.id,
+      userAgent: input.userAgent,
+      now,
+      familyExpiresAt: expiry.familyExpiresAt,
+      expiresAt: expiry.expiresAt,
+    })
+    const accessToken = await JwtService.signAccessToken({
+      userId: user.id,
+      deviceId: family.familyId,
+    })
+    const refreshToken = await JwtService.signRefreshToken({
+      userId: user.id,
+      familyId: family.familyId,
+      tokenId: family.tokenId,
+      issuedAt: family.createdAt,
+      expiresAt: family.expiresAt,
+    })
+    return { user, accessToken, refreshToken }
   } catch (error) {
+    // メールを送ってからリンクが開かれるまでの間に、そのアドレスが登録された。
     if (error instanceof UniqueConstraintError) {
       throw new ConflictError('このメールアドレスはすでに登録されています。')
     }
@@ -113,7 +107,8 @@ type DeleteMeInput = {
 }
 
 /**
- * ログイン中のユーザーを退会させる。そのユーザーのログインもすべて終わる。
+ * ログイン中のユーザーを退会させる。そのユーザーのログインもすべて終わる。残りのデータは、日次の
+ * 処理（`deleteStaleRows`）が消す。
  *
  * @throws DatabaseError を投げる
  */

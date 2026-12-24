@@ -115,6 +115,7 @@ export const getOauthGithubCallbackRouteHandler: RouteHandler<
     expectedState: data['__Host-oauth_state'],
     verifier: data['__Host-oauth_verifier'],
     redirectUri: new URL('/api/oauth/github/callback', c.req.url).href,
+    userAgent: c.var.userAgent,
   }).match(
     (result) => {
       switch (result.type) {
@@ -155,11 +156,9 @@ export const getOauthGithubCallbackRouteHandler: RouteHandler<
         case 'EmailAlreadyRegistered':
           return c.redirect('/?error=oauth', 302)
         case 'OauthProviderError':
-          // oxlint-disable-next-line no-console
           console.error('github エラー', error.cause)
           return c.redirect('/?error=oauth', 302)
         case 'DatabaseError':
-          // oxlint-disable-next-line no-console
           console.error('データベースエラー', error.cause)
           return c.json(
             {
@@ -264,6 +263,7 @@ export const getOauthGoogleCallbackRouteHandler: RouteHandler<
     expectedState: data['__Host-oauth_state'],
     verifier: data['__Host-oauth_verifier'],
     redirectUri: new URL('/api/oauth/google/callback', c.req.url).href,
+    userAgent: c.var.userAgent,
   }).match(
     (result) => {
       switch (result.type) {
@@ -304,11 +304,9 @@ export const getOauthGoogleCallbackRouteHandler: RouteHandler<
         case 'EmailAlreadyRegistered':
           return c.redirect('/?error=oauth', 302)
         case 'OauthProviderError':
-          // oxlint-disable-next-line no-console
           console.error('google エラー', error.cause)
           return c.redirect('/?error=oauth', 302)
         case 'DatabaseError':
-          // oxlint-disable-next-line no-console
           console.error('データベースエラー', error.cause)
           return c.json(
             {

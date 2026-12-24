@@ -16,13 +16,6 @@ type SentRequest = {
   readonly hasSignal: boolean
 }
 
-/** 本文をテキストにする。service が送るのは JSON 文字列か URLSearchParams、または本文なし。 */
-function readBody(body: RequestInit['body']) {
-  if (typeof body === 'string') return body
-  if (body instanceof URLSearchParams) return body.toString()
-  return ''
-}
-
 /**
  * @param answers - URL ごとの応答
  * @returns 送られたリクエスト（送信順）
@@ -34,7 +27,11 @@ export function stubFetch(answers: Readonly<Record<string, FakeAnswer>>) {
       url: input,
       method: init.method ?? 'GET',
       headers: new Headers(init.headers),
-      body: readBody(init.body),
+      // service が送るのは JSON 文字列か URLSearchParams、または本文なし。
+      body:
+        typeof init.body === 'string' || init.body instanceof URLSearchParams
+          ? init.body.toString()
+          : '',
       redirect: init.redirect,
       hasSignal: init.signal instanceof AbortSignal,
     })

@@ -45,6 +45,9 @@ import * as SessionUseCase from '@/api/usecases'
  *   else アドレスかパスワードが違う
  *     U-->>H: UnauthorizedError
  *     H-->>C: 401 problem
+ *   else 同じアドレスへの試行が多すぎる
+ *     U-->>H: TooManyRequestsError
+ *     H-->>C: 429 problem + Retry-After
  *   else データベースの失敗
  *     U-->>H: DatabaseError
  *     H-->>C: 500 problem
@@ -55,7 +58,11 @@ export const postSessionRouteHandler: RouteHandler<typeof postSessionRoute, Env>
   const data = c.req.valid('json')
   return Effect.runPromise(
     Effect.matchEffect(
-      SessionUseCase.createSession({ email: data.email, password: data.password }),
+      SessionUseCase.createSession({
+        email: data.email,
+        password: data.password,
+        userAgent: c.var.userAgent,
+      }),
       {
         // 2 つの応答（201 と 202）は型が違う。`Effect.sync` を 1 つにすると、どちらかの応答を持つ
         // 1 つの Effect になる。`return Effect.succeed(...)` を 2 つ書くと、型の合わない 2 つの
@@ -109,6 +116,24 @@ export const postSessionRouteHandler: RouteHandler<typeof postSessionRoute, Env>
                   } as const,
                   401,
                   { 'Content-Type': 'application/problem+json' },
+                ),
+              ),
+            ),
+            Match.tag('TooManyRequestsError', (limited) =>
+              Effect.succeed(
+                c.json(
+                  {
+                    type: '/problems/too-many-requests',
+                    title: 'Too Many Requests',
+                    status: 429,
+                    detail: 'ログインの試行が多すぎます。1 分ほど待ってからやり直してください。',
+                    instance: c.req.path,
+                  } as const,
+                  429,
+                  {
+                    'Content-Type': 'application/problem+json',
+                    'Retry-After': String(limited.retryAfter),
+                  },
                 ),
               ),
             ),
@@ -234,6 +259,7 @@ export const postSessionSecondFactorRouteHandler: RouteHandler<
       SecondFactorUseCase.createSessionSecondFactor({
         secondFactorToken: data['__Host-second_factor_token'],
         code: data.code,
+        userAgent: c.var.userAgent,
       }),
       {
         onSuccess: (session) => {

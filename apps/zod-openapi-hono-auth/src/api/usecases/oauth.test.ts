@@ -45,6 +45,7 @@ const githubCallback = {
   expectedState: 'the-state',
   verifier: 'the-verifier',
   redirectUri: 'http://localhost:8787/api/oauth/github/callback',
+  userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
 }
 
 const googleCallback = {
@@ -81,6 +82,18 @@ describe('createGithubAuthorization', () => {
 })
 
 describe('createGithubSession', () => {
+  test('アクセストークンはログインした端末を示す。User-Agent はそのログインに残る', async () => {
+    stubFetch(github)
+    const session = await createGithubSession(githubCallback)
+    assert(session.type === 'session')
+    const { deviceId } = await JwtService.verifyAccessToken({ token: session.accessToken })
+    await expect(
+      db
+        .select({ id: userRefreshTokenFamily.id, userAgent: userRefreshTokenFamily.userAgent })
+        .from(userRefreshTokenFamily),
+    ).resolves.toStrictEqual([{ id: deviceId, userAgent: githubCallback.userAgent }])
+  })
+
   test('初回のログインは、確認済みのプライマリのアドレスでユーザーを登録してログインする', async () => {
     stubFetch(github)
     const session = await createGithubSession(githubCallback)
@@ -209,7 +222,11 @@ describe('createGithubSession', () => {
     stubFetch(github)
     await createGithubSession(githubCallback)
     await expect(
-      createSession({ email: 'octocat@github.com', password: 'correct-horse' }),
+      createSession({
+        email: 'octocat@github.com',
+        password: 'correct-horse',
+        userAgent: undefined,
+      }),
     ).rejects.toBeInstanceOf(UnauthorizedError)
   })
 
@@ -245,6 +262,18 @@ describe('createGoogleAuthorization', () => {
 })
 
 describe('createGoogleSession', () => {
+  test('アクセストークンはログインした端末を示す。User-Agent はそのログインに残る', async () => {
+    stubFetch(google)
+    const session = await createGoogleSession(googleCallback)
+    assert(session.type === 'session')
+    const { deviceId } = await JwtService.verifyAccessToken({ token: session.accessToken })
+    await expect(
+      db
+        .select({ id: userRefreshTokenFamily.id, userAgent: userRefreshTokenFamily.userAgent })
+        .from(userRefreshTokenFamily),
+    ).resolves.toStrictEqual([{ id: deviceId, userAgent: googleCallback.userAgent }])
+  })
+
   test('初回のログインは、確認済みのアドレスでユーザーを登録してログインする', async () => {
     stubFetch(google)
     const session = await createGoogleSession(googleCallback)

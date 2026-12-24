@@ -1,8 +1,9 @@
 import type { RouteHandler } from '@hono/zod-openapi'
+import { deleteCookie } from 'hono/cookie'
 
+import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from '@/api/constants'
 import { UnauthorizedError } from '@/api/errors'
 import type { Env } from '@/api/lib'
-import { deleteSessionCookies } from '@/api/lib'
 import type { putPasswordRoute } from '@/api/routes'
 import * as PasswordResetUseCase from '@/api/usecases'
 
@@ -24,7 +25,8 @@ export const putPasswordRouteHandler: RouteHandler<typeof putPasswordRoute, Env>
       password: data.password,
       origin: new URL(c.req.url).origin,
     })
-    deleteSessionCookies(c)
+    deleteCookie(c, ACCESS_TOKEN_COOKIE, { prefix: 'host', secure: true, path: '/' })
+    deleteCookie(c, REFRESH_TOKEN_COOKIE, { prefix: 'host', secure: true, path: '/' })
     return c.body(null, 204)
   } catch (error) {
     if (error instanceof UnauthorizedError) {

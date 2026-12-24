@@ -295,6 +295,33 @@ export const SecondFactorChallengeSchema = z
   })
   .openapi('SecondFactorChallenge')
 
+export const TooManyRequestsProblemSchema = z
+  .object({
+    type: z
+      .literal('/problems/too-many-requests')
+      .openapi({ description: '問題の種類の識別子（相対 URI 参照）' }),
+    title: z.literal('Too Many Requests').openapi({ description: '問題の種類の短い要約' }),
+    status: z
+      .literal(429)
+      .openapi({ description: 'HTTP のステータスコード（RFC 9457 に従って本文にも入れる）' }),
+    detail: z.string().openapi({ description: '今回の問題の説明' }),
+    instance: z.string().openapi({ description: '今回の問題の URI 参照（リクエストのパス）' }),
+  })
+  .readonly()
+  .openapi({
+    required: ['type', 'title', 'status', 'detail', 'instance'],
+    description: '試行が多すぎるときの problem details（RFC 9457）。',
+    example: {
+      type: '/problems/too-many-requests',
+      title: 'Too Many Requests',
+      status: 429,
+      detail:
+        'コードの間違いが続いたため、しばらく受け付けません。時間をおいてやり直してください。',
+      instance: '/api/session/second-factor',
+    },
+  })
+  .openapi('TooManyRequestsProblem')
+
 export const PasswordSchema = z
   .string({ error: 'パスワードは文字列で入力してください' })
   .min(1, { error: 'パスワードを入力してください' })
@@ -331,33 +358,6 @@ export const SecondFactorTokenSchema = z
       'eyJhbGciOiJFZERTQSIsInR5cCI6IjJmYStqd3QiLCJraWQiOiIxIn0.eyJzdWIiOiJ0ejRhOTh4eGF0OTZpd3M5em1icmdqM2EifQ.c2lnbmF0dXJl',
   })
   .openapi('SecondFactorToken')
-
-export const TooManyRequestsProblemSchema = z
-  .object({
-    type: z
-      .literal('/problems/too-many-requests')
-      .openapi({ description: '問題の種類の識別子（相対 URI 参照）' }),
-    title: z.literal('Too Many Requests').openapi({ description: '問題の種類の短い要約' }),
-    status: z
-      .literal(429)
-      .openapi({ description: 'HTTP のステータスコード（RFC 9457 に従って本文にも入れる）' }),
-    detail: z.string().openapi({ description: '今回の問題の説明' }),
-    instance: z.string().openapi({ description: '今回の問題の URI 参照（リクエストのパス）' }),
-  })
-  .readonly()
-  .openapi({
-    required: ['type', 'title', 'status', 'detail', 'instance'],
-    description: '間違ったコードが多すぎるときの problem details（RFC 9457）。',
-    example: {
-      type: '/problems/too-many-requests',
-      title: 'Too Many Requests',
-      status: 429,
-      detail:
-        'コードの間違いが続いたため、しばらく受け付けません。時間をおいてやり直してください。',
-      instance: '/api/session/second-factor',
-    },
-  })
-  .openapi('TooManyRequestsProblem')
 
 export const SecondFactorCodeSchema = z
   .string()
@@ -398,6 +398,53 @@ export const RefreshTokenSchema = z
       'eyJhbGciOiJFZERTQSIsInR5cCI6InJ0K2p3dCIsImtpZCI6IjEifQ.eyJzdWIiOiJ0ejRhOTh4eGF0OTZpd3M5em1icmdqM2EifQ.c2lnbmF0dXJl',
   })
   .openapi('RefreshToken')
+
+export const DeviceIdSchema = z
+  .cuid2({ error: '端末 ID の形式が正しくありません' })
+  .openapi({
+    description: 'ログイン中の端末の ID（サーバーが発行する cuid2）。',
+    example: 'rf9a2b3c4d5e6f7g8h9i0j1k',
+  })
+  .openapi('DeviceId')
+
+export const DeviceSchema = z
+  .object({
+    id: DeviceIdSchema.openapi({ description: '端末 ID' }),
+    name: z
+      .string()
+      .openapi({
+        description: 'ブラウザと OS の名前（User-Agent から作る。分からなければ「不明な端末」）',
+      }),
+    createdAt: z
+      .date()
+      .transform((date) => date.toISOString())
+      .openapi({ description: 'ログインした日時（ISO 8601）' }),
+    lastUsedAt: z
+      .date()
+      .transform((date) => date.toISOString())
+      .openapi({ description: '最後に使った日時（ISO 8601）' }),
+    current: z.boolean().openapi({ description: 'この端末か' }),
+  })
+  .readonly()
+  .openapi({
+    required: ['id', 'name', 'createdAt', 'lastUsedAt', 'current'],
+    description:
+      'ログイン中の端末。ログイン 1 回を 1 台と数えるので、同じ機械でもブラウザが違えば別の端末になる。',
+    example: {
+      id: 'rf9a2b3c4d5e6f7g8h9i0j1k',
+      name: 'Chrome（macOS）',
+      createdAt: '2026-12-01T00:00:00.000Z',
+      lastUsedAt: '2026-12-02T00:00:00.000Z',
+      current: true,
+    },
+  })
+  .openapi('Device')
+
+export const DeviceListSchema = z
+  .array(DeviceSchema)
+  .readonly()
+  .openapi({ description: 'ログイン中の端末の一覧（最後に使った順）。' })
+  .openapi('DeviceList')
 
 export const TotpSecretSchema = z
   .string()
@@ -633,7 +680,7 @@ export const postEmailVerificationsRoute = createRoute({
   path: '/email-verifications',
   tags: ['email-verifications'],
   description:
-    '登録を始める。アドレスにリンクをメールで送る。リンクを開けることがアドレスの確認になり、\n`POST /api/users` がリンクのトークンで登録を終える（24 時間）。\n\n応答はいつも 202 で、何かを調べる前に返す。応答の内容からも、かかった時間からも、その\nアドレスが登録済みかどうかは分からない。登録済みのアドレスには、そのことを知らせるメール\n（リンク無し）を送る。',
+    '登録を始める。アドレスにリンクをメールで送る。リンクを開けることがアドレスの確認になり、\n`POST /api/users` がリンクのトークンで登録を終える（24 時間）。\n\n応答はいつも 202 で、何かを調べる前に返す。応答の内容からも、かかった時間からも、その\nアドレスが登録済みかどうかは分からない。登録済みのアドレスには、そのことを知らせるメール\n（リンク無し）を送る。同じ宛先へ送るのは 1 分に 5 通まで。',
   operationId: 'createEmailVerification',
   request: {
     body: {
@@ -709,7 +756,7 @@ export const postPasswordResetsRoute = createRoute({
   path: '/password-resets',
   tags: ['password-resets'],
   description:
-    'パスワードの再設定を頼む。そのアドレスにパスワードでログインするアカウントがあれば、リンクを\nメールで送る。`PUT /api/password` がリンクのトークンで新しいパスワードを設定する（30 分）。\n\n応答はいつも 202 で、何かを調べる前に返す。応答の内容からも、かかった時間からも、その\nアドレスが登録済みかどうかは分からない。',
+    'パスワードの再設定を頼む。そのアドレスにパスワードでログインするアカウントがあれば、リンクを\nメールで送る。`PUT /api/password` がリンクのトークンで新しいパスワードを設定する（30 分）。\n\n応答はいつも 202 で、何かを調べる前に返す。応答の内容からも、かかった時間からも、その\nアドレスが登録済みかどうかは分からない。同じ宛先へ送るのは 1 分に 5 通まで。',
   operationId: 'createPasswordReset',
   request: {
     body: {
@@ -775,7 +822,7 @@ export const postSessionRoute = createRoute({
   path: '/session',
   tags: ['session'],
   description:
-    'メールアドレスとパスワードでログインする（アクセストークンとリフレッシュトークンの Cookie を\n付ける）。ユーザーが 2 段階認証を有効にしていれば、応答は 202 になり、\n`POST /api/session/second-factor` がログインを終える。',
+    'メールアドレスとパスワードでログインする（アクセストークンとリフレッシュトークンの Cookie を\n付ける）。ユーザーが 2 段階認証を有効にしていれば、応答は 202 になり、\n`POST /api/session/second-factor` がログインを終える。同じアドレスへの試行は 1 分に 10 回までで、\n登録されていないアドレスも同じように数える（429）。',
   operationId: 'createSession',
   request: {
     body: {
@@ -813,6 +860,11 @@ export const postSessionRoute = createRoute({
     422: {
       description: '422 Unprocessable Entity（`application/problem+json`）。defaultHook が返す。',
       content: { 'application/problem+json': { schema: ValidationProblemSchema } },
+    },
+    429: {
+      description:
+        '429 Too Many Requests（`application/problem+json`）。15 分のうちに 5 回コードを間違えて 2 段階目が\nロックされているか、同じアドレスへのログインの試行が 1 分に 10 回を超えた。待つ秒数は handler が\n`Retry-After` ヘッダーに入れる。',
+      content: { 'application/problem+json': { schema: TooManyRequestsProblemSchema } },
     },
     500: {
       description: '500 Internal Server Error（`application/problem+json`）。app.onError が返す。',
@@ -879,7 +931,7 @@ export const postSessionSecondFactorRoute = createRoute({
     },
     429: {
       description:
-        '429 Too Many Requests（`application/problem+json`）。15 分のうちに 5 回コードを間違えると、\nそのユーザーの 2 段階目をロックする。残りの秒数は handler が `Retry-After` ヘッダーに入れる。',
+        '429 Too Many Requests（`application/problem+json`）。15 分のうちに 5 回コードを間違えて 2 段階目が\nロックされているか、同じアドレスへのログインの試行が 1 分に 10 回を超えた。待つ秒数は handler が\n`Retry-After` ヘッダーに入れる。',
       content: { 'application/problem+json': { schema: TooManyRequestsProblemSchema } },
     },
     500: {
@@ -928,6 +980,90 @@ export const deleteMeRoute = createRoute({
     401: {
       description: '401 Unauthorized（`application/problem+json`）。',
       content: { 'application/problem+json': { schema: UnauthorizedProblemSchema } },
+    },
+    500: {
+      description: '500 Internal Server Error（`application/problem+json`）。app.onError が返す。',
+      content: { 'application/problem+json': { schema: InternalServerProblemSchema } },
+    },
+  },
+} as const)
+
+export const getMeDevicesRoute = createRoute({
+  method: 'get',
+  path: '/me/devices',
+  tags: ['me'],
+  description: 'ログイン中の端末の一覧を、最後に使った順に返す。期限の切れたログインは入らない。',
+  operationId: 'readMeDevices',
+  responses: {
+    200: {
+      description: '200 OK。ログイン中の端末の一覧を返す。',
+      content: { 'application/json': { schema: DeviceListSchema } },
+      headers: z.object({
+        'Cache-Control': z
+          .literal('no-store')
+          .openapi({ description: '1 人のユーザーのための応答なので、キャッシュさせない' }),
+      }),
+    },
+    401: {
+      description: '401 Unauthorized（`application/problem+json`）。',
+      content: { 'application/problem+json': { schema: UnauthorizedProblemSchema } },
+    },
+    500: {
+      description: '500 Internal Server Error（`application/problem+json`）。app.onError が返す。',
+      content: { 'application/problem+json': { schema: InternalServerProblemSchema } },
+    },
+  },
+} as const)
+
+export const deleteMeDevicesRoute = createRoute({
+  method: 'delete',
+  path: '/me/devices',
+  tags: ['me'],
+  description:
+    'この端末を除く、すべての端末をログアウトさせる。ほかに端末が無くても成功する。ログアウトさせた\n端末は、アクセストークンの期限（最長 5 分）が来るとログインし直しになる。',
+  operationId: 'deleteMeOtherDevices',
+  responses: {
+    204: { description: '204 No Content。本文は無い。' },
+    401: {
+      description: '401 Unauthorized（`application/problem+json`）。',
+      content: { 'application/problem+json': { schema: UnauthorizedProblemSchema } },
+    },
+    500: {
+      description: '500 Internal Server Error（`application/problem+json`）。app.onError が返す。',
+      content: { 'application/problem+json': { schema: InternalServerProblemSchema } },
+    },
+  },
+} as const)
+
+export const deleteMeDevicesIdRoute = createRoute({
+  method: 'delete',
+  path: '/me/devices/{id}',
+  tags: ['me'],
+  description:
+    '選んだ端末をログアウトさせる。ほかの人の端末や、もう無い端末の ID を送っても何も起きない\n（204）。ログアウトさせた端末は、アクセストークンの期限（最長 5 分）が来るとログインし直しになる。',
+  operationId: 'deleteMeDevice',
+  request: {
+    params: z.object({
+      id: DeviceIdSchema.openapi({
+        param: {
+          name: 'id',
+          in: 'path',
+          required: true,
+          description: 'ログアウトさせる端末の ID',
+          schema: { $ref: '#/components/schemas/DeviceId' },
+        },
+      }),
+    }),
+  },
+  responses: {
+    204: { description: '204 No Content。本文は無い。' },
+    401: {
+      description: '401 Unauthorized（`application/problem+json`）。',
+      content: { 'application/problem+json': { schema: UnauthorizedProblemSchema } },
+    },
+    422: {
+      description: '422 Unprocessable Entity（`application/problem+json`）。defaultHook が返す。',
+      content: { 'application/problem+json': { schema: ValidationProblemSchema } },
     },
     500: {
       description: '500 Internal Server Error（`application/problem+json`）。app.onError が返す。',
@@ -1056,7 +1192,7 @@ export const deleteMeTotpRoute = createRoute({
     },
     429: {
       description:
-        '429 Too Many Requests（`application/problem+json`）。15 分のうちに 5 回コードを間違えると、\nそのユーザーの 2 段階目をロックする。残りの秒数は handler が `Retry-After` ヘッダーに入れる。',
+        '429 Too Many Requests（`application/problem+json`）。15 分のうちに 5 回コードを間違えて 2 段階目が\nロックされているか、同じアドレスへのログインの試行が 1 分に 10 回を超えた。待つ秒数は handler が\n`Retry-After` ヘッダーに入れる。',
       content: { 'application/problem+json': { schema: TooManyRequestsProblemSchema } },
     },
     500: {

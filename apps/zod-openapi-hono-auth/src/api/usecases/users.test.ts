@@ -18,21 +18,28 @@ const taro = { name: 'Taro', email: 'taro@example.com', password: 'correct-horse
 describe('createUser', () => {
   test('メールのリンクのトークンで登録を終え、同時にログインする（トークンは新しいユーザーのもの）', async () => {
     const token = await requestSignUp(taro.email)
-    const session = await createUser({ token, name: taro.name, password: taro.password })
+    const session = await createUser({
+      token,
+      name: taro.name,
+      password: taro.password,
+      userAgent: 'Mozilla/5.0',
+    })
     expect(session.user).toStrictEqual({
       id: expect.any(String),
       name: 'Taro',
       email: 'taro@example.com',
       totpEnabled: false,
     })
-    await expect(
-      JwtService.verifyAccessToken({ token: session.accessToken }),
-    ).resolves.toStrictEqual({ userId: session.user.id })
     const claims = await JwtService.verifyRefreshToken({ token: session.refreshToken })
     expect(claims.userId).toBe(session.user.id)
     await expect(
-      db.select({ id: userRefreshTokenFamily.id }).from(userRefreshTokenFamily),
-    ).resolves.toStrictEqual([{ id: claims.familyId }])
+      JwtService.verifyAccessToken({ token: session.accessToken }),
+    ).resolves.toStrictEqual({ userId: session.user.id, deviceId: claims.familyId })
+    await expect(
+      db
+        .select({ id: userRefreshTokenFamily.id, userAgent: userRefreshTokenFamily.userAgent })
+        .from(userRefreshTokenFamily),
+    ).resolves.toStrictEqual([{ id: claims.familyId, userAgent: 'Mozilla/5.0' }])
   })
 
   test('パスワードそのものではなく、bcrypt のハッシュを保存する', async () => {
@@ -53,7 +60,12 @@ describe('createUser', () => {
     await requestSignUp(taro.email)
     const hashPassword = vi.spyOn(PasswordService, 'hashPassword')
     await expect(
-      createUser({ token: 'f'.repeat(64), name: taro.name, password: taro.password }),
+      createUser({
+        token: 'f'.repeat(64),
+        name: taro.name,
+        password: taro.password,
+        userAgent: undefined,
+      }),
     ).rejects.toStrictEqual(new UnauthorizedError('リンクが無効か、期限が切れています。'))
     expect(hashPassword).not.toHaveBeenCalled()
     await expect(db.select().from(users)).resolves.toStrictEqual([])
@@ -66,22 +78,32 @@ describe('createUser', () => {
     const valid = await requestSignUp('hanako@example.com')
     vi.setSystemTime(NOW.getTime() + DAY - 1)
     await expect(
-      createUser({ token: valid, name: 'Hanako', password: taro.password }),
+      createUser({ token: valid, name: 'Hanako', password: taro.password, userAgent: undefined }),
     ).resolves.toBeDefined()
     vi.setSystemTime(NOW.getTime() + DAY)
     await expect(
-      createUser({ token: expired, name: taro.name, password: taro.password }),
+      createUser({
+        token: expired,
+        name: taro.name,
+        password: taro.password,
+        userAgent: undefined,
+      }),
     ).rejects.toStrictEqual(new UnauthorizedError('リンクが無効か、期限が切れています。'))
   })
 
   test('リンクが使えるのは 1 回だけ: 登録を終えると、そのアドレスのどのリンクも使えない', async () => {
     const first = await requestSignUp(taro.email)
     const second = await requestSignUp(taro.email)
-    await createUser({ token: first, name: taro.name, password: taro.password })
+    await createUser({
+      token: first,
+      name: taro.name,
+      password: taro.password,
+      userAgent: undefined,
+    })
     await expect(db.select().from(userTmp)).resolves.toStrictEqual([])
     for (const token of [first, second]) {
       await expect(
-        createUser({ token, name: 'Other', password: 'another-horse' }),
+        createUser({ token, name: 'Other', password: 'another-horse', userAgent: undefined }),
       ).rejects.toStrictEqual(new UnauthorizedError('リンクが無効か、期限が切れています。'))
     }
     await expect(db.select().from(users)).resolves.toHaveLength(1)
@@ -90,8 +112,8 @@ describe('createUser', () => {
   test('同じリンクで同時に 2 回登録しても、ユーザーは 1 人だけ（もう一方は ConflictError）', async () => {
     const token = await requestSignUp(taro.email)
     const results = await Promise.allSettled([
-      createUser({ token, name: taro.name, password: taro.password }),
-      createUser({ token, name: taro.name, password: taro.password }),
+      createUser({ token, name: taro.name, password: taro.password, userAgent: undefined }),
+      createUser({ token, name: taro.name, password: taro.password, userAgent: undefined }),
     ])
     expect(results.map((result) => result.status).toSorted()).toStrictEqual([
       'fulfilled',
@@ -107,7 +129,7 @@ describe('createUser', () => {
     const token = await requestSignUp(taro.email)
     await UserService.createGithubUser({ name: 'Octo', email: taro.email, githubId: '583231' })
     await expect(
-      createUser({ token, name: taro.name, password: taro.password }),
+      createUser({ token, name: taro.name, password: taro.password, userAgent: undefined }),
     ).rejects.toStrictEqual(new ConflictError('このメールアドレスはすでに登録されています。'))
   })
 
@@ -115,7 +137,12 @@ describe('createUser', () => {
     const failure = new DatabaseError({ cause: new Error('D1 is down') })
     vi.spyOn(UserTmpService, 'readUserTmp').mockRejectedValue(failure)
     await expect(
-      createUser({ token: 'f'.repeat(64), name: taro.name, password: taro.password }),
+      createUser({
+        token: 'f'.repeat(64),
+        name: taro.name,
+        password: taro.password,
+        userAgent: undefined,
+      }),
     ).rejects.toBe(failure)
   })
 
@@ -123,9 +150,9 @@ describe('createUser', () => {
     const token = await requestSignUp(taro.email)
     const failure = new DatabaseError({ cause: new Error('D1 is down') })
     vi.spyOn(UserService, 'createUser').mockRejectedValue(failure)
-    await expect(createUser({ token, name: taro.name, password: taro.password })).rejects.toBe(
-      failure,
-    )
+    await expect(
+      createUser({ token, name: taro.name, password: taro.password, userAgent: undefined }),
+    ).rejects.toBe(failure)
   })
 })
 

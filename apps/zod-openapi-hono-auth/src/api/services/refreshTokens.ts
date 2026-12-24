@@ -1,5 +1,5 @@
 import { createId } from '@paralleldrive/cuid2'
-import { and, eq, inArray, lte } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, isNull, ne } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 
 import { DatabaseError, ForeignKeyConstraintError } from '@/api/errors'
@@ -14,6 +14,8 @@ const previousToken = alias(userRefreshToken, 'previous_token')
 type CreateRefreshTokenFamilyInput = {
   /** ログインするユーザーの ID */
   readonly userId: string
+  /** ログインに使ったブラウザの User-Agent。送ってこなければ undefined */
+  readonly userAgent: string | undefined
   /** 現在時刻（ログインした時刻） */
   readonly now: Date
   /** ログイン（系列）の有効期限 */
@@ -24,9 +26,9 @@ type CreateRefreshTokenFamilyInput = {
 
 /**
  * ログインを始める。リフレッシュトークンの系列と最初のトークンを 1 つの batch
- * （1 トランザクション）で挿入する。同じ batch で、そのユーザーの期限切れの系列を削除し、
- * 溜まらないようにする。トークン自体は保存しない。呼び出し側が、2 つの行を指す JWT に署名する
- * （`sid` が系列、`jti` がトークン）。
+ * （1 トランザクション）で挿入する。トークン自体は保存しない。呼び出し側が、2 つの行を指す JWT に
+ * 署名する（`sid` が系列、`jti` がトークン）。期限の切れた系列は、日次の処理
+ * （`deleteStaleRows`）が消す。
  *
  * @returns `familyId` と最初のトークン（`tokenId` / `createdAt` / `expiresAt`）
  * @throws DatabaseError
@@ -36,17 +38,10 @@ export async function createRefreshTokenFamily(input: CreateRefreshTokenFamilyIn
   const tokenId = createId()
   try {
     await db.batch([
-      db
-        .delete(userRefreshTokenFamily)
-        .where(
-          and(
-            eq(userRefreshTokenFamily.userId, input.userId),
-            lte(userRefreshTokenFamily.expiresAt, input.now),
-          ),
-        ),
       db.insert(userRefreshTokenFamily).values({
         id: familyId,
         userId: input.userId,
+        userAgent: input.userAgent,
         expiresAt: input.familyExpiresAt,
         createdAt: input.now,
       }),
@@ -113,6 +108,50 @@ export async function readRefreshTokenFamily(input: ReadRefreshTokenFamilyInput)
       )
       .limit(1)
     return rows.at(0)
+  } catch (cause) {
+    throw new DatabaseError({ cause })
+  }
+}
+
+type ReadRefreshTokenFamiliesInput = {
+  /** ユーザーの ID */
+  readonly userId: string
+  /** 現在時刻 */
+  readonly now: Date
+}
+
+/**
+ * ユーザーの、いま続いているログインを、最後に使った順に読む。
+ *
+ * 続いているかどうかは、更新のとき（`readRefreshDecision`）と同じ条件で決まる。ログインにも、まだ
+ * 置き換えていないトークンにも、期限が残っていること。そのトークンは最後の更新で発行したものなので、
+ * 発行した日時がログインを最後に使った日時になる。アクセストークンの期限が 5 分なので、使っている間の
+ * ずれも 5 分まで。
+ *
+ * @returns ログインの配列（`familyId` / `userAgent` / `createdAt` / `lastUsedAt`）
+ * @throws DatabaseError
+ */
+export async function readRefreshTokenFamilies(input: ReadRefreshTokenFamiliesInput) {
+  try {
+    return await db
+      .select({
+        familyId: userRefreshTokenFamily.id,
+        userAgent: userRefreshTokenFamily.userAgent,
+        createdAt: userRefreshTokenFamily.createdAt,
+        lastUsedAt: userRefreshToken.createdAt,
+      })
+      .from(userRefreshTokenFamily)
+      .innerJoin(userRefreshToken, eq(userRefreshToken.familyId, userRefreshTokenFamily.id))
+      .leftJoin(nextToken, eq(nextToken.previousTokenId, userRefreshToken.id))
+      .where(
+        and(
+          eq(userRefreshTokenFamily.userId, input.userId),
+          gt(userRefreshTokenFamily.expiresAt, input.now),
+          gt(userRefreshToken.expiresAt, input.now),
+          isNull(nextToken.id),
+        ),
+      )
+      .orderBy(desc(userRefreshToken.createdAt))
   } catch (cause) {
     throw new DatabaseError({ cause })
   }
@@ -189,20 +228,56 @@ export async function createRotatedRefreshToken(input: CreateRotatedRefreshToken
 }
 
 type DeleteRefreshTokenFamilyInput = {
-  /** ログインの ID（リフレッシュトークンの `sid`） */
+  /** ログインの持ち主の ID */
+  readonly userId: string
+  /** 終わらせるログインの ID（トークンの `sid`） */
   readonly familyId: string
 }
 
 /**
  * ログインを終える。リフレッシュトークンの系列を削除する。トークンも一緒に消える
  * （`ON DELETE CASCADE`）ので、そのログインのリフレッシュトークンは二度と使えない。すでに無い系列の
- * 削除はエラーにしない。
+ * 削除はエラーにしない。ほかのユーザーの系列は、ID を知っていても消せない。
  *
  * @throws DatabaseError
  */
 export async function deleteRefreshTokenFamily(input: DeleteRefreshTokenFamilyInput) {
   try {
-    await db.delete(userRefreshTokenFamily).where(eq(userRefreshTokenFamily.id, input.familyId))
+    await db
+      .delete(userRefreshTokenFamily)
+      .where(
+        and(
+          eq(userRefreshTokenFamily.id, input.familyId),
+          eq(userRefreshTokenFamily.userId, input.userId),
+        ),
+      )
+  } catch (cause) {
+    throw new DatabaseError({ cause })
+  }
+}
+
+type DeleteOtherRefreshTokenFamiliesInput = {
+  /** ログインの持ち主の ID */
+  readonly userId: string
+  /** 残すログインの ID（トークンの `sid`） */
+  readonly familyId: string
+}
+
+/**
+ * 1 つを残して、ユーザーのほかのログインをすべて終える。
+ *
+ * @throws DatabaseError
+ */
+export async function deleteOtherRefreshTokenFamilies(input: DeleteOtherRefreshTokenFamiliesInput) {
+  try {
+    await db
+      .delete(userRefreshTokenFamily)
+      .where(
+        and(
+          ne(userRefreshTokenFamily.id, input.familyId),
+          eq(userRefreshTokenFamily.userId, input.userId),
+        ),
+      )
   } catch (cause) {
     throw new DatabaseError({ cause })
   }

@@ -89,13 +89,16 @@ export function validationProblem(
   }
 }
 
-/** 2 段階目がロックされているときに返す problem document。 */
-export function tooManyRequestsProblem(instance: string) {
+/** 試行が多すぎるときに返す problem document。既定は、2 段階目がロックされているときの説明。 */
+export function tooManyRequestsProblem(
+  instance: string,
+  detail = 'コードの間違いが続いたため、しばらく受け付けません。時間をおいてやり直してください。',
+) {
   return {
     type: '/problems/too-many-requests',
     title: 'Too Many Requests',
     status: 429,
-    detail: 'コードの間違いが続いたため、しばらく受け付けません。時間をおいてやり直してください。',
+    detail,
     instance,
   }
 }
@@ -130,11 +133,12 @@ export function secondFactorCookie(secondFactorToken: string) {
 /** 2 段階目のトークンの Cookie を消す Set-Cookie ヘッダー。 */
 export const DELETED_SECOND_FACTOR_COOKIE = '__Host-second_factor_token=; Max-Age=0; Path=/; Secure'
 
-/** ログイン中のユーザー。ID と、middleware を通るアクセストークンの Cookie。 */
+/** ログイン中のユーザー。ID、端末の ID と、middleware を通るアクセストークンの Cookie。 */
 export async function login() {
   const userId = createId()
-  const accessToken = await JwtService.signAccessToken({ userId })
-  return { userId, cookies: { '__Host-access_token': accessToken } }
+  const deviceId = createId()
+  const accessToken = await JwtService.signAccessToken({ userId, deviceId })
+  return { userId, deviceId, cookies: { '__Host-access_token': accessToken } }
 }
 
 /** 署名は正しいが、1 分前に期限が切れたアクセストークン。 */
@@ -146,6 +150,7 @@ export function signExpiredAccessToken() {
       iss: 'zod-openapi-hono-auth',
       aud: 'zod-openapi-hono-auth-api',
       sub: createId(),
+      sid: createId(),
       iat: now - 360,
       exp: now - 60,
     },

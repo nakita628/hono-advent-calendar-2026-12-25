@@ -74,6 +74,11 @@ const CreateGithubSessionInput = z
       description: '認可リクエストと同じコールバックの URL',
       example: 'http://localhost:8787/api/oauth/github/callback',
     }),
+    userAgent: z.string().optional().meta({
+      description: 'ログインに使ったブラウザの User-Agent。送ってこなければ undefined',
+      example:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
+    }),
   })
   .readonly()
   .meta({ description: 'GitHub のコールバックでログインするための入力' })
@@ -110,8 +115,12 @@ const CreateGithubSessionInput = z
  *   U->>D: readOauthLoginDecision
  *   D-->>U: logIn / askSecondFactor / register / refuse（EmailNotVerified）
  *   opt register（新しいユーザーの name と email を持つ）
- *     U->>U: registerGithubUser（下の図）
- *     Note over U: アドレスが登録済みなら EmailAlreadyRegistered
+ *     U->>S: readUserByEmail
+ *     Note over U: アドレスが登録済み: EmailAlreadyRegistered
+ *     U->>S: createGithubUser
+ *     S-->>U: 完了（同時に届いたコールバックが先に登録していたら UniqueConstraintError）
+ *     U->>S: readUserByGithubId
+ *     S-->>U: user（その間に別のアカウントがアドレスを取っていたら undefined: EmailAlreadyRegistered）
  *     U->>F: readFirstStepDecision
  *     F-->>U: logIn か askSecondFactor
  *   end
@@ -132,6 +141,7 @@ const CreateGithubSessionInput = z
  * @param input.expectedState - 認可リクエストで送った `state`（Cookie の値）
  * @param input.verifier - PKCE の verifier（Cookie の値）
  * @param input.redirectUri - 認可リクエストと同じコールバックの URL
+ * @param input.userAgent - ログインに使ったブラウザの User-Agent。送ってこなければ undefined
  * @returns `session`（`accessToken` と `refreshToken` を持つ）か、`secondFactor`（2 段階目の
  * 種類 `secondFactor` と `secondFactorToken` を持つ）。失敗すると OauthCallbackRejected
  * （自分が始めたコールバックではない）、EmailNotVerified（確認済みのアドレスが無い）、
@@ -159,21 +169,36 @@ export const createGithubSession = (input: z.infer<typeof CreateGithubSessionInp
     if (decision.type === 'refuse') {
       return err(emailNotVerified())
     }
+    if (decision.type === 'register') {
+      const taken = yield* UserService.readUserByEmail({ email: decision.email })
+      if (taken !== undefined) {
+        return err(emailAlreadyRegistered())
+      }
+      const created = await UserService.createGithubUser({
+        githubId: profile.githubId,
+        name: decision.name,
+        email: decision.email,
+      })
+      // 同じアカウントのコールバックが同時に 2 つ届くと、2 つ目の挿入が GitHub のユーザー ID の
+      // 一意制約に当たる。そのときは、1 つ目が登録したユーザーを次で読む。
+      if (created.isErr() && created.error.type !== 'UniqueConstraintError') {
+        return err(created.error)
+      }
+    }
+    const user =
+      registered ?? (yield* UserService.readUserByGithubId({ githubId: profile.githubId }))
+    if (user === undefined) {
+      // 当たったのはメールアドレスの一意制約。その間に、別のアカウントがそのアドレスを取った。
+      return err(emailAlreadyRegistered())
+    }
+    // 登録されたことは、ログインしたことではない。いま登録したユーザーの 1 段階目の先も、domain に
+    // 聞く。
     const login =
-      decision.type === 'register'
-        ? TotpDomain.readFirstStepDecision({
-            user: yield* registerGithubUser({
-              githubId: profile.githubId,
-              name: decision.name,
-              email: decision.email,
-            }),
-          })
-        : decision
+      decision.type === 'register' ? TotpDomain.readFirstStepDecision({ user }) : decision
     if (login.type === 'askSecondFactor') {
       const secondFactorToken = await JwtService.signSecondFactorToken({ userId: login.userId })
       return ok({ type: 'secondFactor', secondFactor: 'totp', secondFactorToken } as const)
     }
-    const { user } = login
     const now = new Date()
     const expiry = RefreshTokenDomain.makeRefreshTokenFamilyExpiry({
       now,
@@ -181,94 +206,24 @@ export const createGithubSession = (input: z.infer<typeof CreateGithubSessionInp
       familyMaxAge: REFRESH_TOKEN_FAMILY_MAX_AGE,
     })
     const family = yield* RefreshTokenService.createRefreshTokenFamily({
-      userId: user.id,
+      userId: login.user.id,
+      userAgent: input.userAgent,
       now,
       familyExpiresAt: expiry.familyExpiresAt,
       expiresAt: expiry.expiresAt,
     })
-    const accessToken = await JwtService.signAccessToken({ userId: user.id })
+    const accessToken = await JwtService.signAccessToken({
+      userId: login.user.id,
+      deviceId: family.familyId,
+    })
     const refreshToken = await JwtService.signRefreshToken({
-      userId: user.id,
+      userId: login.user.id,
       familyId: family.familyId,
       tokenId: family.tokenId,
       issuedAt: family.createdAt,
       expiresAt: family.expiresAt,
     })
     return ok({ type: 'session', accessToken, refreshToken } as const)
-  })
-
-const RegisterGithubUserInput = z
-  .object({
-    githubId: z
-      .string()
-      .brand<'GithubId'>()
-      .meta({ description: 'GitHub のユーザー ID（変わらない）', example: '583231' }),
-    name: z.string().meta({ description: '表示名', example: 'Octo Cat' }),
-    email: z.string().brand<'Email'>().meta({
-      description: 'GitHub が確認済みのプライマリのメールアドレス',
-      example: 'octocat@github.com',
-    }),
-  })
-  .readonly()
-  .meta({ description: 'GitHub の初回ログインのユーザーを登録するための入力' })
-
-/**
- * GitHub の初回ログインのユーザーを登録する（createGithubSession の後半）。
- *
- * アドレスは必須。createGithubSession は `register` の判断が持つアドレスを渡す。domain がその判断を
- * 出すのは、GitHub が確認済みのプロフィールに対してだけ。
- *
- * 同じアカウントのコールバックが同時に 2 つ届くことがある。どちらもユーザーを見つけられず、2 つ目の
- * 挿入が GitHub のユーザー ID の一意制約に当たる。その場合は、1 つ目が登録したユーザーを読み直して
- * 使う。当たったのがメールアドレスの一意制約なら、その間に別のアカウントがそのアドレスを取ったと
- * いうことなので、直前の確認と同じ EmailAlreadyRegistered にする。
- *
- * 登録されたことは、ログインしたことではない。ここから返ったユーザーの 1 段階目の先は、呼び出し側が
- * domain に聞く（`readFirstStepDecision`）。いま作ったユーザーでも、読み直したユーザーでも同じ。
- *
- * ```mermaid
- * sequenceDiagram
- *   participant U as registerGithubUser
- *   participant S as UserService（D1）
- *   U->>S: readUserByEmail
- *   Note over U: アドレスが登録済み: EmailAlreadyRegistered
- *   U->>S: createGithubUser
- *   alt 登録した
- *     S-->>U: user
- *   else UniqueConstraintError
- *     U->>S: readUserByGithubId
- *     S-->>U: 同時に届いたコールバックが登録したユーザー（undefined なら EmailAlreadyRegistered）
- *   end
- * ```
- *
- * @param input.githubId - GitHub のユーザー ID（変わらない）
- * @param input.name - 表示名
- * @param input.email - GitHub が確認済みのプライマリのメールアドレス
- * @returns 登録したユーザー（`id` / `name` / `email` / `totpEnabled`）。アドレスが登録済みなら
- * EmailAlreadyRegistered、それ以外の失敗は DatabaseError
- */
-const registerGithubUser = (input: z.infer<typeof RegisterGithubUserInput>) =>
-  safeTry(async function* () {
-    const taken = yield* UserService.readUserByEmail({ email: input.email })
-    if (taken !== undefined) {
-      return err(emailAlreadyRegistered())
-    }
-    const created = await UserService.createGithubUser({
-      githubId: input.githubId,
-      name: input.name,
-      email: input.email,
-    })
-    if (created.isErr()) {
-      if (created.error.type === 'DatabaseError') {
-        return err(created.error)
-      }
-      const raced = yield* UserService.readUserByGithubId({ githubId: input.githubId })
-      if (raced === undefined) {
-        return err(emailAlreadyRegistered())
-      }
-      return ok(raced)
-    }
-    return ok(created.value)
   })
 
 const CreateGoogleAuthorizationInput = z
@@ -320,6 +275,11 @@ const CreateGoogleSessionInput = z
       description: '認可リクエストと同じコールバックの URL',
       example: 'http://localhost:8787/api/oauth/google/callback',
     }),
+    userAgent: z.string().optional().meta({
+      description: 'ログインに使ったブラウザの User-Agent。送ってこなければ undefined',
+      example:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
+    }),
   })
   .readonly()
   .meta({ description: 'Google のコールバックでログインするための入力' })
@@ -355,8 +315,12 @@ const CreateGoogleSessionInput = z
  *   U->>D: readOauthLoginDecision
  *   D-->>U: logIn / askSecondFactor / register / refuse（EmailNotVerified）
  *   opt register（新しいユーザーの name と email を持つ）
- *     U->>U: registerGoogleUser（下の図）
- *     Note over U: アドレスが登録済みなら EmailAlreadyRegistered
+ *     U->>S: readUserByEmail
+ *     Note over U: アドレスが登録済み: EmailAlreadyRegistered
+ *     U->>S: createGoogleUser
+ *     S-->>U: 完了（同時に届いたコールバックが先に登録していたら UniqueConstraintError）
+ *     U->>S: readUserByGoogleSub
+ *     S-->>U: user（その間に別のアカウントがアドレスを取っていたら undefined: EmailAlreadyRegistered）
  *     U->>F: readFirstStepDecision
  *     F-->>U: logIn か askSecondFactor
  *   end
@@ -377,6 +341,7 @@ const CreateGoogleSessionInput = z
  * @param input.expectedState - 認可リクエストで送った `state`（Cookie の値）
  * @param input.verifier - PKCE の verifier（Cookie の値）
  * @param input.redirectUri - 認可リクエストと同じコールバックの URL
+ * @param input.userAgent - ログインに使ったブラウザの User-Agent。送ってこなければ undefined
  * @returns `session`（`accessToken` と `refreshToken` を持つ）か、`secondFactor`（2 段階目の
  * 種類 `secondFactor` と `secondFactorToken` を持つ）。失敗すると OauthCallbackRejected
  * （自分が始めたコールバックではない）、EmailNotVerified（確認済みのアドレスが無い）、
@@ -404,21 +369,36 @@ export const createGoogleSession = (input: z.infer<typeof CreateGoogleSessionInp
     if (decision.type === 'refuse') {
       return err(emailNotVerified())
     }
+    if (decision.type === 'register') {
+      const taken = yield* UserService.readUserByEmail({ email: decision.email })
+      if (taken !== undefined) {
+        return err(emailAlreadyRegistered())
+      }
+      const created = await UserService.createGoogleUser({
+        googleSub: profile.googleSub,
+        name: decision.name,
+        email: decision.email,
+      })
+      // 同じアカウントのコールバックが同時に 2 つ届くと、2 つ目の挿入が Google のアカウント ID の
+      // 一意制約に当たる。そのときは、1 つ目が登録したユーザーを次で読む。
+      if (created.isErr() && created.error.type !== 'UniqueConstraintError') {
+        return err(created.error)
+      }
+    }
+    const user =
+      registered ?? (yield* UserService.readUserByGoogleSub({ googleSub: profile.googleSub }))
+    if (user === undefined) {
+      // 当たったのはメールアドレスの一意制約。その間に、別のアカウントがそのアドレスを取った。
+      return err(emailAlreadyRegistered())
+    }
+    // 登録されたことは、ログインしたことではない。いま登録したユーザーの 1 段階目の先も、domain に
+    // 聞く。
     const login =
-      decision.type === 'register'
-        ? TotpDomain.readFirstStepDecision({
-            user: yield* registerGoogleUser({
-              googleSub: profile.googleSub,
-              name: decision.name,
-              email: decision.email,
-            }),
-          })
-        : decision
+      decision.type === 'register' ? TotpDomain.readFirstStepDecision({ user }) : decision
     if (login.type === 'askSecondFactor') {
       const secondFactorToken = await JwtService.signSecondFactorToken({ userId: login.userId })
       return ok({ type: 'secondFactor', secondFactor: 'totp', secondFactorToken } as const)
     }
-    const { user } = login
     const now = new Date()
     const expiry = RefreshTokenDomain.makeRefreshTokenFamilyExpiry({
       now,
@@ -426,84 +406,22 @@ export const createGoogleSession = (input: z.infer<typeof CreateGoogleSessionInp
       familyMaxAge: REFRESH_TOKEN_FAMILY_MAX_AGE,
     })
     const family = yield* RefreshTokenService.createRefreshTokenFamily({
-      userId: user.id,
+      userId: login.user.id,
+      userAgent: input.userAgent,
       now,
       familyExpiresAt: expiry.familyExpiresAt,
       expiresAt: expiry.expiresAt,
     })
-    const accessToken = await JwtService.signAccessToken({ userId: user.id })
+    const accessToken = await JwtService.signAccessToken({
+      userId: login.user.id,
+      deviceId: family.familyId,
+    })
     const refreshToken = await JwtService.signRefreshToken({
-      userId: user.id,
+      userId: login.user.id,
       familyId: family.familyId,
       tokenId: family.tokenId,
       issuedAt: family.createdAt,
       expiresAt: family.expiresAt,
     })
     return ok({ type: 'session', accessToken, refreshToken } as const)
-  })
-
-const RegisterGoogleUserInput = z
-  .object({
-    googleSub: z.string().brand<'GoogleSub'>().meta({
-      description: 'Google のアカウント ID（`sub`。変わらない）',
-      example: '110169484474386276334',
-    }),
-    name: z.string().meta({ description: '表示名', example: 'Taro Yamada' }),
-    email: z.string().brand<'Email'>().meta({
-      description: 'Google が確認済みのメールアドレス',
-      example: 'taro@example.com',
-    }),
-  })
-  .readonly()
-  .meta({ description: 'Google の初回ログインのユーザーを登録するための入力' })
-
-/**
- * Google の初回ログインのユーザーを登録する（createGoogleSession の後半）。アドレスは
- * registerGithubUser と同じく必須で、`register` の判断が持つもの。一意制約の扱いも同じ。同時に
- * 届いたコールバックが登録したユーザーは読み直し、その間に取られたアドレスは
- * EmailAlreadyRegistered にする。
- *
- * ```mermaid
- * sequenceDiagram
- *   participant U as registerGoogleUser
- *   participant S as UserService（D1）
- *   U->>S: readUserByEmail
- *   Note over U: アドレスが登録済み: EmailAlreadyRegistered
- *   U->>S: createGoogleUser
- *   alt 登録した
- *     S-->>U: user
- *   else UniqueConstraintError
- *     U->>S: readUserByGoogleSub
- *     S-->>U: 同時に届いたコールバックが登録したユーザー（undefined なら EmailAlreadyRegistered）
- *   end
- * ```
- *
- * @param input.googleSub - Google のアカウント ID（`sub`。変わらない）
- * @param input.name - 表示名
- * @param input.email - Google が確認済みのメールアドレス
- * @returns 登録したユーザー（`id` / `name` / `email` / `totpEnabled`）。アドレスが登録済みなら
- * EmailAlreadyRegistered、それ以外の失敗は DatabaseError
- */
-const registerGoogleUser = (input: z.infer<typeof RegisterGoogleUserInput>) =>
-  safeTry(async function* () {
-    const taken = yield* UserService.readUserByEmail({ email: input.email })
-    if (taken !== undefined) {
-      return err(emailAlreadyRegistered())
-    }
-    const created = await UserService.createGoogleUser({
-      googleSub: input.googleSub,
-      name: input.name,
-      email: input.email,
-    })
-    if (created.isErr()) {
-      if (created.error.type === 'DatabaseError') {
-        return err(created.error)
-      }
-      const raced = yield* UserService.readUserByGoogleSub({ googleSub: input.googleSub })
-      if (raced === undefined) {
-        return err(emailAlreadyRegistered())
-      }
-      return ok(raced)
-    }
-    return ok(created.value)
   })

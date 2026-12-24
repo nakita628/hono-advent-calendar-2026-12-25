@@ -5,6 +5,7 @@ import { DatabaseError, UniqueConstraintError } from '@/api/errors'
 import { db } from '@/api/infra'
 import {
   userActive,
+  userDetail,
   userEmail,
   userLeave,
   userLoginGithub,
@@ -15,21 +16,11 @@ import {
   users,
   userTmp,
   userTotp,
-  userTotpFailure,
-  userTotpRecoveryCode,
-  userTotpTmp,
-  userTotpUse,
 } from '@/db'
 
-/**
- * 挿入の失敗で投げられたものを、この API のエラーに変える。値がすでにあったときは
- * UniqueConstraintError、それ以外は DatabaseError。
- */
-function makeInsertError(cause: unknown) {
-  return cause instanceof Error && cause.message.includes('UNIQUE constraint failed')
-    ? new UniqueConstraintError({ cause })
-    : new DatabaseError({ cause })
-}
+// 有効なユーザーを読む関数は、どれも `user_active` と `user_detail` を JOIN する。どちらも主キーが
+// ユーザー ID なので 1 対 1 で、退会したユーザーは `user_active` に行が無いので見つからない。
+// 親の `users` は読まない。
 
 type ReadUserByEmailInput = {
   /** メールアドレス（前後の空白を除き、小文字にしたもの） */
@@ -63,8 +54,8 @@ type ReadLoginByEmailInput = {
 
 /**
  * メールアドレスから有効なユーザーとパスワードのハッシュを探す。GitHub や Google で登録した
- * ユーザーはパスワードの行が無いので見つからない。`user_active` との INNER JOIN で、退会した
- * ユーザーは除かれる。`user_totp` との LEFT JOIN で、2 段階認証が有効かどうかが分かる。
+ * ユーザーはパスワードの行が無いので見つからない。`user_totp` との LEFT JOIN で、2 段階認証が
+ * 有効かどうかが分かる。
  *
  * @returns ユーザー（`id` / `name` / `email` / `totpEnabled`）とパスワードのハッシュ
  *   （`hashedPassword`）。見つからなければ undefined
@@ -74,17 +65,17 @@ export async function readLoginByEmail(input: ReadLoginByEmailInput) {
   try {
     const rows = await db
       .select({
-        id: users.id,
-        name: users.name,
+        id: userActive.userId,
+        name: userDetail.name,
         email: userEmail.email,
         hashedPassword: userLoginHashedPassword.loginHashedPassword,
         totpUserId: userTotp.userId,
       })
       .from(userEmail)
-      .innerJoin(users, eq(users.id, userEmail.userId))
-      .innerJoin(userActive, eq(userActive.userId, users.id))
-      .innerJoin(userLoginHashedPassword, eq(userLoginHashedPassword.userId, users.id))
-      .leftJoin(userTotp, eq(userTotp.userId, users.id))
+      .innerJoin(userActive, eq(userActive.userId, userEmail.userId))
+      .innerJoin(userDetail, eq(userDetail.userId, userActive.userId))
+      .innerJoin(userLoginHashedPassword, eq(userLoginHashedPassword.userId, userActive.userId))
+      .leftJoin(userTotp, eq(userTotp.userId, userActive.userId))
       .where(eq(userEmail.email, input.email))
       .limit(1)
     const row = rows.at(0)
@@ -113,8 +104,8 @@ type CreateUserInput = {
 }
 
 /**
- * パスワードログインのユーザーを登録する。親の `users` に 1 行、状態・メールアドレス・認証情報の
- * 子テーブルに 1 行ずつ入れ、そのアドレスの仮登録のユーザー（`user_tmp`）をすべて削除する。
+ * パスワードログインのユーザーを登録する。親の `users` に 1 行、属性・状態・メールアドレス・認証
+ * 情報の子テーブルに 1 行ずつ入れ、そのアドレスの仮登録のユーザー（`user_tmp`）をすべて削除する。
  * 仮登録を本登録に移すのは 1 トランザクション（D1 の batch）なので、登録のリンクが使えるのは
  * 1 回だけ。同じリンクで 2 回目の登録をしても、アドレスの一意インデックスに当たって何も残らない。
  * `id` はここで発行する cuid2。
@@ -126,7 +117,8 @@ export async function createUser(input: CreateUserInput) {
   const id = createId()
   try {
     await db.batch([
-      db.insert(users).values({ id, name: input.name }),
+      db.insert(users).values({ id }),
+      db.insert(userDetail).values({ userId: id, name: input.name }),
       db.insert(userActive).values({ userId: id }),
       db.insert(userEmail).values({ userId: id, email: input.email }),
       db
@@ -135,7 +127,10 @@ export async function createUser(input: CreateUserInput) {
       db.delete(userTmp).where(eq(userTmp.email, input.email)),
     ])
   } catch (cause) {
-    throw makeInsertError(cause)
+    if (cause instanceof Error && cause.message.includes('UNIQUE constraint failed')) {
+      throw new UniqueConstraintError({ cause })
+    }
+    throw new DatabaseError({ cause })
   }
   return { id, name: input.name, email: input.email, totpEnabled: false }
 }
@@ -147,8 +142,8 @@ type ReadUserByIdInput = {
 
 /**
  * ユーザー ID（検証済みのトークンの `sub`、またはテーブルの行の持ち主）から有効なユーザーを探す。
- * `user_active` との INNER JOIN で退会したユーザーは除かれるので、持ち主が退会するとアクセス
- * トークンはすぐに使えなくなる。`user_totp` との LEFT JOIN で、2 段階認証が有効かどうかが分かる。
+ * 退会したユーザーは見つからないので、持ち主が退会するとアクセストークンはすぐに使えなくなる。
+ * `user_totp` との LEFT JOIN で、2 段階認証が有効かどうかが分かる。
  *
  * @returns ユーザー（`id` / `name` / `email` / `totpEnabled`）。見つからなければ undefined
  * @throws DatabaseError
@@ -157,16 +152,16 @@ export async function readUserById(input: ReadUserByIdInput) {
   try {
     const rows = await db
       .select({
-        id: users.id,
-        name: users.name,
+        id: userActive.userId,
+        name: userDetail.name,
         email: userEmail.email,
         totpUserId: userTotp.userId,
       })
-      .from(users)
-      .innerJoin(userActive, eq(userActive.userId, users.id))
-      .innerJoin(userEmail, eq(userEmail.userId, users.id))
-      .leftJoin(userTotp, eq(userTotp.userId, users.id))
-      .where(eq(users.id, input.userId))
+      .from(userActive)
+      .innerJoin(userDetail, eq(userDetail.userId, userActive.userId))
+      .innerJoin(userEmail, eq(userEmail.userId, userActive.userId))
+      .leftJoin(userTotp, eq(userTotp.userId, userActive.userId))
+      .where(eq(userActive.userId, input.userId))
       .limit(1)
     const row = rows.at(0)
     if (row === undefined) {
@@ -184,8 +179,8 @@ type ReadUserByGithubIdInput = {
 }
 
 /**
- * GitHub のユーザー ID から有効なユーザーを探す。`user_active` との INNER JOIN で、退会した
- * ユーザーは除かれる。`user_totp` との LEFT JOIN で、2 段階認証が有効かどうかが分かる。
+ * GitHub のユーザー ID から有効なユーザーを探す。`user_totp` との LEFT JOIN で、2 段階認証が有効か
+ * どうかが分かる。
  *
  * @returns ユーザー（`id` / `name` / `email` / `totpEnabled`）。見つからなければ undefined
  * @throws DatabaseError
@@ -194,16 +189,16 @@ export async function readUserByGithubId(input: ReadUserByGithubIdInput) {
   try {
     const rows = await db
       .select({
-        id: users.id,
-        name: users.name,
+        id: userActive.userId,
+        name: userDetail.name,
         email: userEmail.email,
         totpUserId: userTotp.userId,
       })
       .from(userLoginGithub)
-      .innerJoin(users, eq(users.id, userLoginGithub.userId))
-      .innerJoin(userActive, eq(userActive.userId, users.id))
-      .innerJoin(userEmail, eq(userEmail.userId, users.id))
-      .leftJoin(userTotp, eq(userTotp.userId, users.id))
+      .innerJoin(userActive, eq(userActive.userId, userLoginGithub.userId))
+      .innerJoin(userDetail, eq(userDetail.userId, userActive.userId))
+      .innerJoin(userEmail, eq(userEmail.userId, userActive.userId))
+      .leftJoin(userTotp, eq(userTotp.userId, userActive.userId))
       .where(eq(userLoginGithub.githubId, input.githubId))
       .limit(1)
     const row = rows.at(0)
@@ -226,8 +221,8 @@ type CreateGithubUserInput = {
 }
 
 /**
- * GitHub ログインのユーザーを登録する。親の `users` に 1 行、状態・メールアドレス・認証情報の
- * 子テーブルに 1 行ずつ入れる。パスワードの行は作らない。4 つの挿入は 1 トランザクション
+ * GitHub ログインのユーザーを登録する。親の `users` に 1 行、属性・状態・メールアドレス・認証情報の
+ * 子テーブルに 1 行ずつ入れる。パスワードの行は作らない。5 つの挿入は 1 トランザクション
  * （D1 の batch）。`id` はここで発行する cuid2。
  *
  * @returns 登録したユーザー（`id` / `name` / `email` / `totpEnabled`）
@@ -238,13 +233,17 @@ export async function createGithubUser(input: CreateGithubUserInput) {
   const id = createId()
   try {
     await db.batch([
-      db.insert(users).values({ id, name: input.name }),
+      db.insert(users).values({ id }),
+      db.insert(userDetail).values({ userId: id, name: input.name }),
       db.insert(userActive).values({ userId: id }),
       db.insert(userEmail).values({ userId: id, email: input.email }),
       db.insert(userLoginGithub).values({ userId: id, githubId: input.githubId }),
     ])
   } catch (cause) {
-    throw makeInsertError(cause)
+    if (cause instanceof Error && cause.message.includes('UNIQUE constraint failed')) {
+      throw new UniqueConstraintError({ cause })
+    }
+    throw new DatabaseError({ cause })
   }
   return { id, name: input.name, email: input.email, totpEnabled: false }
 }
@@ -255,8 +254,8 @@ type ReadUserByGoogleSubInput = {
 }
 
 /**
- * Google のアカウント ID から有効なユーザーを探す。`user_active` との INNER JOIN で、退会した
- * ユーザーは除かれる。`user_totp` との LEFT JOIN で、2 段階認証が有効かどうかが分かる。
+ * Google のアカウント ID から有効なユーザーを探す。`user_totp` との LEFT JOIN で、2 段階認証が
+ * 有効かどうかが分かる。
  *
  * @returns ユーザー（`id` / `name` / `email` / `totpEnabled`）。見つからなければ undefined
  * @throws DatabaseError
@@ -265,16 +264,16 @@ export async function readUserByGoogleSub(input: ReadUserByGoogleSubInput) {
   try {
     const rows = await db
       .select({
-        id: users.id,
-        name: users.name,
+        id: userActive.userId,
+        name: userDetail.name,
         email: userEmail.email,
         totpUserId: userTotp.userId,
       })
       .from(userLoginGoogle)
-      .innerJoin(users, eq(users.id, userLoginGoogle.userId))
-      .innerJoin(userActive, eq(userActive.userId, users.id))
-      .innerJoin(userEmail, eq(userEmail.userId, users.id))
-      .leftJoin(userTotp, eq(userTotp.userId, users.id))
+      .innerJoin(userActive, eq(userActive.userId, userLoginGoogle.userId))
+      .innerJoin(userDetail, eq(userDetail.userId, userActive.userId))
+      .innerJoin(userEmail, eq(userEmail.userId, userActive.userId))
+      .leftJoin(userTotp, eq(userTotp.userId, userActive.userId))
       .where(eq(userLoginGoogle.googleSub, input.googleSub))
       .limit(1)
     const row = rows.at(0)
@@ -297,8 +296,8 @@ type CreateGoogleUserInput = {
 }
 
 /**
- * Google ログインのユーザーを登録する。親の `users` に 1 行、状態・メールアドレス・認証情報の
- * 子テーブルに 1 行ずつ入れる。パスワードの行は作らない。4 つの挿入は 1 トランザクション
+ * Google ログインのユーザーを登録する。親の `users` に 1 行、属性・状態・メールアドレス・認証情報の
+ * 子テーブルに 1 行ずつ入れる。パスワードの行は作らない。5 つの挿入は 1 トランザクション
  * （D1 の batch）。`id` はここで発行する cuid2。
  *
  * @returns 登録したユーザー（`id` / `name` / `email` / `totpEnabled`）
@@ -309,13 +308,17 @@ export async function createGoogleUser(input: CreateGoogleUserInput) {
   const id = createId()
   try {
     await db.batch([
-      db.insert(users).values({ id, name: input.name }),
+      db.insert(users).values({ id }),
+      db.insert(userDetail).values({ userId: id, name: input.name }),
       db.insert(userActive).values({ userId: id }),
       db.insert(userEmail).values({ userId: id, email: input.email }),
       db.insert(userLoginGoogle).values({ userId: id, googleSub: input.googleSub }),
     ])
   } catch (cause) {
-    throw makeInsertError(cause)
+    if (cause instanceof Error && cause.message.includes('UNIQUE constraint failed')) {
+      throw new UniqueConstraintError({ cause })
+    }
+    throw new DatabaseError({ cause })
   }
   return { id, name: input.name, email: input.email, totpEnabled: false }
 }
@@ -357,30 +360,25 @@ type LeaveUserInput = {
 
 /**
  * ユーザーを退会させる。状態を `user_active` から `user_leave` に移し、すべてのログイン
- * （リフレッシュトークンの系列）、認証情報（パスワード / GitHub / Google）、残っている
- * パスワード再設定のリンク、2 段階認証（秘密、進行中の設定、受け付けた時間ステップ、間違った
- * コード、リカバリーコード）、メールアドレスを削除する。親の `users` の行は残す（更新も削除も
- * しない）。1 トランザクション（D1 の batch）。2 つのリクエストが同時に退会しても、2 つ目は
- * `ON CONFLICT DO NOTHING` により何もしない。
+ * （リフレッシュトークンの系列）を終わらせる。1 トランザクション（D1 の batch）。
+ *
+ * メールアドレスと GitHub / Google のアカウント ID は一意なので、ここで消す。残しておくと、同じ
+ * アドレスやアカウントで登録し直せない。それ以外（名前・パスワードのハッシュ・2 段階認証など）は
+ * 残っていても誰にも読めないので、日次の処理（`deleteStaleRows`）が `users` の行ごと消す。
+ *
+ * 2 つのリクエストが同時に退会しても、2 つ目は `ON CONFLICT DO NOTHING` により何もしない。
  *
  * @throws DatabaseError
  */
 export async function leaveUser(input: LeaveUserInput) {
   try {
     await db.batch([
-      db.delete(userRefreshTokenFamily).where(eq(userRefreshTokenFamily.userId, input.userId)),
-      db.delete(userLoginHashedPassword).where(eq(userLoginHashedPassword.userId, input.userId)),
-      db.delete(userLoginGithub).where(eq(userLoginGithub.userId, input.userId)),
-      db.delete(userLoginGoogle).where(eq(userLoginGoogle.userId, input.userId)),
-      db.delete(userPasswordReset).where(eq(userPasswordReset.userId, input.userId)),
-      db.delete(userTotp).where(eq(userTotp.userId, input.userId)),
-      db.delete(userTotpTmp).where(eq(userTotpTmp.userId, input.userId)),
-      db.delete(userTotpUse).where(eq(userTotpUse.userId, input.userId)),
-      db.delete(userTotpFailure).where(eq(userTotpFailure.userId, input.userId)),
-      db.delete(userTotpRecoveryCode).where(eq(userTotpRecoveryCode.userId, input.userId)),
-      db.delete(userEmail).where(eq(userEmail.userId, input.userId)),
       db.delete(userActive).where(eq(userActive.userId, input.userId)),
       db.insert(userLeave).values({ userId: input.userId }).onConflictDoNothing(),
+      db.delete(userRefreshTokenFamily).where(eq(userRefreshTokenFamily.userId, input.userId)),
+      db.delete(userEmail).where(eq(userEmail.userId, input.userId)),
+      db.delete(userLoginGithub).where(eq(userLoginGithub.userId, input.userId)),
+      db.delete(userLoginGoogle).where(eq(userLoginGoogle.userId, input.userId)),
     ])
   } catch (cause) {
     throw new DatabaseError({ cause })

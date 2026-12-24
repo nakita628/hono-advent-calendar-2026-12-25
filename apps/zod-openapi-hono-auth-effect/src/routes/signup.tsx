@@ -1,8 +1,13 @@
-import { createFileRoute, Link, useLocation } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 
 import { SignupForm } from '@/features/auth/signup-form'
 
-export const Route = createFileRoute('/signup')({ component: RouteComponent })
+export const Route = createFileRoute('/signup')({
+  // トークンは、この画面を開いたときに読んでおく。描くたびに URL から読むと、次の画面に移り始めた
+  // 時点でもう消えていて、移り終わるまで「リンクが正しくありません」と出てしまう。
+  beforeLoad: ({ location }) => ({ token: new URLSearchParams(location.hash).get('token') }),
+  component: RouteComponent,
+})
 
 /**
  * 登録のメールのリンク先（`/signup#token=...`）。
@@ -11,9 +16,7 @@ export const Route = createFileRoute('/signup')({ component: RouteComponent })
  * サーバーのログにも `Referer` ヘッダーにも残らない。登録を終えるリクエストの本文で、1 回だけ送る。
  */
 function RouteComponent() {
-  const token = useLocation({
-    select: (location) => new URLSearchParams(location.hash).get('token'),
-  })
+  const { token } = Route.useRouteContext()
   return (
     <main className="mx-auto max-w-sm p-8">
       {token === null ? (

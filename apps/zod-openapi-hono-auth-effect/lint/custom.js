@@ -61,8 +61,6 @@
 //   require-sequence-diagram  handler と usecase の TSDoc に mermaid のシーケンス図を書く
 //   require-er-diagram        service の TSDoc に mermaid の図を書く（db を触るなら erDiagram）
 //   sequence-diagram-calls    usecase のシーケンス図に書いた呼び出しを、実際のコードと合わせる
-// 9. テストの形をそろえる
-//   e2e-test-in-describe      Playwright のテストとフックは test.describe の中に書く（unit は vitest/require-top-level-describe）
 
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
@@ -3085,35 +3083,6 @@ const plugin = {
         }
       },
     },
-
-    // =========================================================================
-    // 9. テストの形をそろえる
-    // =========================================================================
-
-    // 目的: E2E のテストとフックを test.describe の中に書かせる。何を守るテストかが結果の一覧で分かり、
-    //       フックの効く範囲も describe で決まる。unit（Vitest）は vitest/require-top-level-describe が見るが、
-    //       そのルールは Playwright の test.describe を知らないので、E2E はここで見る。
-    //   NG: test('壊れた本文は 422 になる', async ({ request }) => { … })  // ファイルの直下
-    //   OK: test.describe('入力の検証', () => { test('壊れた本文は 422 になる', async ({ request }) => { … }) })
-    // test.use(...) のようなファイル全体の設定は直下に書いてよい。
-    'e2e-test-in-describe': {
-      meta: { docs: { description: 'Playwright tests and hooks live inside test.describe' } },
-      create(context) {
-        return {
-          Program(node) {
-            for (const statement of node.body) {
-              if (statement.type !== 'ExpressionStatement') continue
-              const member = playwrightTestMember(statement.expression)
-              if (member === undefined || !PLAYWRIGHT_TEST_MEMBERS.has(member)) continue
-              context.report({
-                node: statement,
-                message: `Wrap \`${member === null ? 'test' : `test.${member}`}(...)\` in \`test.describe('<what it protects>', () => { ... })\`. Tests and hooks must not sit at the top level of a spec file.`,
-              })
-            }
-          },
-        }
-      },
-    },
   },
 }
 
@@ -3139,40 +3108,6 @@ function moduleExports(file) {
   moduleExportsCache.set(file, names)
   return names
 }
-
-// Playwright の `test` から始まる呼び出しの、`test` の直後のメンバー名。
-//   test('…', …)                 -> null
-//   test.describe('…', …)        -> 'describe'
-//   test.describe.serial('…', …) -> 'describe'
-//   test.beforeEach(…)           -> 'beforeEach'
-// `test` から始まらない式は undefined。
-function playwrightTestMember(expression) {
-  let current = expression
-  let member = null
-  while (current.type === 'CallExpression' || current.type === 'MemberExpression') {
-    if (current.type === 'CallExpression') {
-      current = current.callee
-    } else {
-      member = current.property.type === 'Identifier' ? current.property.name : null
-      current = current.object
-    }
-  }
-  return current.type === 'Identifier' && current.name === 'test' ? member : undefined
-}
-
-// test.describe の外に書かせない Playwright のメンバー（テストそのものとフック）。
-// test.use / test.setTimeout のようなファイル全体の設定は対象外。
-const PLAYWRIGHT_TEST_MEMBERS = new Set([
-  null,
-  'only',
-  'skip',
-  'fixme',
-  'fail',
-  'beforeEach',
-  'afterEach',
-  'beforeAll',
-  'afterAll',
-])
 
 // JSX 要素の名前（<Link> なら 'Link'、<a> なら 'a'）。<Foo.Bar> などは null。
 function jsxName(openingElement) {

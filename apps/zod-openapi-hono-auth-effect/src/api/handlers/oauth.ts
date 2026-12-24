@@ -117,6 +117,7 @@ export const getOauthGithubCallbackRouteHandler: RouteHandler<
         expectedState: data['__Host-oauth_state'],
         verifier: data['__Host-oauth_verifier'],
         redirectUri: new URL('/api/oauth/github/callback', c.req.url).href,
+        userAgent: c.var.userAgent,
       }),
       {
         onSuccess: (session) => {
@@ -277,6 +278,7 @@ export const getOauthGoogleCallbackRouteHandler: RouteHandler<
         expectedState: data['__Host-oauth_state'],
         verifier: data['__Host-oauth_verifier'],
         redirectUri: new URL('/api/oauth/google/callback', c.req.url).href,
+        userAgent: c.var.userAgent,
       }),
       {
         onSuccess: (session) => {

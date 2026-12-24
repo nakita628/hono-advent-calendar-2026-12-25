@@ -21,6 +21,11 @@ const CreateUserInput = z
       description: '平文のパスワード。ここでハッシュ化する',
       example: 'correct horse battery staple',
     }),
+    userAgent: z.string().optional().meta({
+      description: 'ログインに使ったブラウザの User-Agent。送ってこなければ undefined',
+      example:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
+    }),
   })
   .readonly()
   .meta({ description: '登録を終えるための入力' })
@@ -73,6 +78,7 @@ const CreateUserInput = z
  * @param input.token - メールで送った登録のリンクのトークン
  * @param input.name - 表示名
  * @param input.password - 平文のパスワード。ここでハッシュ化する
+ * @param input.userAgent - ログインに使ったブラウザの User-Agent。送ってこなければ undefined
  * @returns `user`（`id` / `name` / `email` / `totpEnabled`）、`accessToken`、`refreshToken`。
  * リンクが通らなければ UnauthorizedError、アドレスが登録済みなら ConflictError、それ以外の
  * 失敗は DatabaseError
@@ -104,11 +110,15 @@ export const createUser = Effect.fn('createUser')(function* (
   })
   const family = yield* RefreshTokenService.createRefreshTokenFamily({
     userId: user.id,
+    userAgent: input.userAgent,
     now,
     familyExpiresAt: expiry.familyExpiresAt,
     expiresAt: expiry.expiresAt,
   })
-  const accessToken = yield* JwtService.signAccessToken({ userId: user.id })
+  const accessToken = yield* JwtService.signAccessToken({
+    userId: user.id,
+    deviceId: family.familyId,
+  })
   const refreshToken = yield* JwtService.signRefreshToken({
     userId: user.id,
     familyId: family.familyId,
@@ -171,14 +181,15 @@ const DeleteMeInput = z
   .meta({ description: '退会するための入力' })
 
 /**
- * ログイン中のユーザーを退会させる。そのユーザーのログインもすべて終わる。
+ * ログイン中のユーザーを退会させる。そのユーザーのログインもすべて終わる。残りのデータは、日次の
+ * 処理（`deleteStaleRows`）が消す。
  *
  * ```mermaid
  * sequenceDiagram
  *   participant U as deleteMe
  *   participant S as UserService（D1）
  *   U->>S: leaveUser
- *   S-->>U: 完了（ログイン・認証情報・2 段階認証・メールアドレスを削除）
+ *   S-->>U: 完了（状態を退会に移し、ログインを終わらせた）
  * ```
  *
  * @param input.userId - ログイン中のユーザーの ID（auth ミドルウェアが検証済み）

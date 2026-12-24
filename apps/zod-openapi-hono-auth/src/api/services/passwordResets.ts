@@ -1,14 +1,18 @@
-import { and, eq, gt, lte } from 'drizzle-orm'
+import { and, eq, gt } from 'drizzle-orm'
+import { sha256 } from 'hono/utils/crypto'
+import * as z from 'zod'
 
 import { DatabaseError } from '@/api/errors'
 import { db } from '@/api/infra'
 import { userPasswordReset } from '@/db'
 
-import { hashSha256 } from './hashes'
-
 // パスワード再設定のリンクのトークンは、ここで作り、ここでハッシュ化する。テーブルに入るのは
 // SHA-256 ハッシュで、このモジュールから出ていくのはメールに書くトークン。テーブルを見られても、
 // 他人のパスワードを再設定することはできない。
+//
+// トークンは 256 ビットの乱数なので、パスワードと違って、総当たりに備えた遅いハッシュは要らない。
+// hono の `sha256` が null を返すのは Web Crypto API が無い環境だけで、Workers では起こらない。
+// 起きたら、ハッシュ無しで進めずに投げる。
 
 type CreatePasswordResetInput = {
   /** 再設定を頼んだユーザーの ID */
@@ -23,32 +27,22 @@ type CreatePasswordResetInput = {
  * パスワードの再設定を登録し、メールのリンクに入れるトークンを返す。
  *
  * 1 人のユーザーが複数の行を持てる（メールごとに 1 行）。送ったリンクは、期限が切れるか、
- * どれか 1 つが使われるまで、どれも使える。そのユーザーの期限切れの行は、同じトランザクション
- * （D1 の batch）で削除する。
+ * どれか 1 つが使われるまで、どれも使える。期限の切れた行は、日次の処理（`deleteStaleRows`）が
+ * 消す。
  *
  * @returns `token`（256 ビットの乱数の 16 進）。どこにも保存しない
  * @throws DatabaseError
  */
 export async function createPasswordReset(input: CreatePasswordResetInput) {
   const token = crypto.getRandomValues(new Uint8Array(32)).toHex()
-  const tokenHash = await hashSha256({ value: token })
+  const tokenHash = z.string().parse(await sha256(token))
   try {
-    await db.batch([
-      db
-        .delete(userPasswordReset)
-        .where(
-          and(
-            eq(userPasswordReset.userId, input.userId),
-            lte(userPasswordReset.expiresAt, input.now),
-          ),
-        ),
-      db.insert(userPasswordReset).values({
-        userId: input.userId,
-        tokenHash,
-        expiresAt: input.expiresAt,
-        createdAt: input.now,
-      }),
-    ])
+    await db.insert(userPasswordReset).values({
+      userId: input.userId,
+      tokenHash,
+      expiresAt: input.expiresAt,
+      createdAt: input.now,
+    })
   } catch (cause) {
     throw new DatabaseError({ cause })
   }
@@ -75,7 +69,7 @@ type DeletePasswordResetInput = {
  * @throws DatabaseError
  */
 export async function deletePasswordReset(input: DeletePasswordResetInput) {
-  const tokenHash = await hashSha256({ value: input.token })
+  const tokenHash = z.string().parse(await sha256(input.token))
   try {
     const rows = await db
       .delete(userPasswordReset)

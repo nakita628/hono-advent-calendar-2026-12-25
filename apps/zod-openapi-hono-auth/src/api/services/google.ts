@@ -1,3 +1,4 @@
+import { sha256 } from 'hono/utils/crypto'
 import * as z from 'zod'
 
 import { OauthProviderError } from '@/api/errors'
@@ -33,50 +34,25 @@ type CreateGoogleAuthorizationInput = {
 export async function createGoogleAuthorization(input: CreateGoogleAuthorizationInput) {
   const state = crypto.getRandomValues(new Uint8Array(32)).toHex()
   const verifier = crypto.getRandomValues(new Uint8Array(32)).toHex()
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
+  // `sha256` は 16 進で返す。null を返すのは Web Crypto API が無い環境だけで、Workers では
+  // 起こらない。
+  const digest = z.string().parse(await sha256(verifier))
   const query = new URLSearchParams({
     client_id: env.GOOGLE_CLIENT_ID,
     redirect_uri: input.redirectUri,
     response_type: 'code',
     scope: 'openid email profile',
     state,
-    code_challenge: new Uint8Array(digest).toBase64({ alphabet: 'base64url', omitPadding: true }),
+    code_challenge: Uint8Array.fromHex(digest).toBase64({
+      alphabet: 'base64url',
+      omitPadding: true,
+    }),
     code_challenge_method: 'S256',
   })
   return {
     url: `https://accounts.google.com/o/oauth2/v2/auth?${query.toString()}`,
     state,
     verifier,
-  }
-}
-
-/**
- * Google にリクエストを送り、応答を最後まで読む。リダイレクトはたどらず、10 秒でタイムアウトする。
- *
- * @throws OauthProviderError Google に届かないとき
- */
-async function fetchGoogle(url: string, init: RequestInit) {
-  try {
-    const response = await fetch(url, {
-      ...init,
-      redirect: 'manual',
-      signal: AbortSignal.timeout(10_000),
-    })
-    return { status: response.status, body: await response.text() }
-  } catch (cause) {
-    throw new OauthProviderError({ cause })
-  }
-}
-
-/**
- * JSON 文字列をパースする。JSON でなければ undefined を返す。結果を読むスキーマが、ほかの
- * 想定外の応答と同じように弾く。
- */
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return undefined
   }
 }
 
@@ -93,43 +69,54 @@ type ReadGoogleAccountInput = {
  * 認可コードをアクセストークンに交換し、それで Google のアカウントを読む。DB にはアクセスしない。
  *
  * Google のアクセストークンはこの 1 回の読み取りにだけ使い、保存しない。応答はそれぞれ
- * スキーマで確かめる。
+ * スキーマで確かめる。リダイレクトはたどらず、どのリクエストも 10 秒でタイムアウトする。
  *
  * @returns Google が返したままの `googleSub` / `name` / `email` / `emailVerified`
  * @throws OauthProviderError
  */
 export async function readGoogleAccount(input: ReadGoogleAccountInput) {
-  const tokenResponse = await fetchGoogle('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    body: new URLSearchParams({
-      client_id: env.GOOGLE_CLIENT_ID,
-      client_secret: env.GOOGLE_CLIENT_SECRET,
-      code: input.code,
-      code_verifier: input.verifier,
-      grant_type: 'authorization_code',
-      redirect_uri: input.redirectUri,
-    }),
-  })
-  const token = GoogleTokenSchema.safeParse(parseJson(tokenResponse.body))
-  if (!token.success) {
-    // 交換に失敗したときは、ログのためにステータスと本文を `cause` に残す。本文に理由
-    // （`invalid_grant`、`redirect_uri_mismatch` など）が入っている。
-    throw new OauthProviderError({
-      cause: `POST /token: ${tokenResponse.status} ${tokenResponse.body}`,
+  try {
+    const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      body: new URLSearchParams({
+        client_id: env.GOOGLE_CLIENT_ID,
+        client_secret: env.GOOGLE_CLIENT_SECRET,
+        code: input.code,
+        code_verifier: input.verifier,
+        grant_type: 'authorization_code',
+        redirect_uri: input.redirectUri,
+      }),
+      redirect: 'manual',
+      signal: AbortSignal.timeout(10_000),
     })
-  }
-  const userResponse = await fetchGoogle('https://openidconnect.googleapis.com/v1/userinfo', {
-    headers: { Authorization: `Bearer ${token.data.access_token}` },
-  })
-  const user = GoogleUserSchema.safeParse(parseJson(userResponse.body))
-  if (!user.success) {
-    // 本文は個人情報を含むので、ログにはステータスだけを出す。
-    throw new OauthProviderError({ cause: `GET /v1/userinfo: ${userResponse.status}` })
-  }
-  return {
-    googleSub: user.data.sub,
-    name: user.data.name,
-    email: user.data.email,
-    emailVerified: user.data.email_verified,
+    const tokenBody = await tokenResponse.text()
+    const token = GoogleTokenSchema.safeParse(tokenResponse.ok ? JSON.parse(tokenBody) : undefined)
+    if (!token.success) {
+      // 交換に失敗したときは、ログのためにステータスと本文を `cause` に残す。本文に理由
+      // （`invalid_grant`、`redirect_uri_mismatch` など）が入っている。
+      throw new OauthProviderError({
+        cause: `POST /token: ${tokenResponse.status} ${tokenBody}`,
+      })
+    }
+    const userResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+      headers: { Authorization: `Bearer ${token.data.access_token}` },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(10_000),
+    })
+    const user = GoogleUserSchema.safeParse(userResponse.ok ? await userResponse.json() : undefined)
+    if (!user.success) {
+      // 本文は個人情報を含むので、ログにはステータスだけを出す。
+      throw new OauthProviderError({ cause: `GET /v1/userinfo: ${userResponse.status}` })
+    }
+    return {
+      googleSub: user.data.sub,
+      name: user.data.name,
+      email: user.data.email,
+      emailVerified: user.data.email_verified,
+    }
+  } catch (cause) {
+    if (cause instanceof OauthProviderError) throw cause
+    // Google に届かない、10 秒で終わらない、または 200 なのに JSON ではない。
+    throw new OauthProviderError({ cause })
   }
 }

@@ -1,3 +1,4 @@
+export * from './device'
 export * from './mail'
 export * from './mailedLink'
 export * from './oauth'

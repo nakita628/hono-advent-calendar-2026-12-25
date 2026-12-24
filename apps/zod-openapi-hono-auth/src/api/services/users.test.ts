@@ -3,16 +3,16 @@ import { describe, expect, test, vi } from 'vite-plus/test'
 import { DatabaseError, UniqueConstraintError } from '@/api/errors'
 import { db } from '@/api/infra'
 import {
+  userActive,
+  userDetail,
   userLeave,
+  userLoginHashedPassword,
   userPasswordReset,
   userRefreshTokenFamily,
   users,
   userTmp,
   userTotp,
-  userTotpFailure,
   userTotpRecoveryCode,
-  userTotpTmp,
-  userTotpUse,
 } from '@/db'
 
 import { createPasswordReset } from './passwordResets'
@@ -30,7 +30,7 @@ import {
   updatePassword,
 } from './users'
 import { createUserTmp } from './userTmps'
-import { createTotp, createTotpFailure, createTotpTmp } from './userTotps'
+import { createTotp, createTotpTmp } from './userTotps'
 
 const NOW = new Date('2026-12-01T00:00:00.000Z')
 const LATER = new Date('2026-12-02T00:00:00.000Z')
@@ -283,7 +283,13 @@ describe('createGoogleUser / readUserByGoogleSub', () => {
 describe('updatePassword', () => {
   /** ログイン（リフレッシュトークンの系列）を 1 つ始める。 */
   async function login(userId: string) {
-    await createRefreshTokenFamily({ userId, now: NOW, familyExpiresAt: LATER, expiresAt: LATER })
+    await createRefreshTokenFamily({
+      userId,
+      now: NOW,
+      familyExpiresAt: LATER,
+      expiresAt: LATER,
+      userAgent: undefined,
+    })
   }
 
   test('パスワードのハッシュを置き換える。行は 1 つのまま', async () => {
@@ -353,45 +359,52 @@ describe('leaveUser', () => {
     await expect(readUserByGoogleSub({ googleSub: '2' })).resolves.toBeUndefined()
   })
 
-  test('users の行は残り、user_leave が退会を示す', async () => {
+  test('users の行は残り、行が user_active から user_leave へ移る', async () => {
     const user = await createUser(taro)
     await leaveUser({ userId: user.id })
     await expect(db.select({ id: users.id }).from(users)).resolves.toStrictEqual([{ id: user.id }])
+    await expect(db.select().from(userActive)).resolves.toStrictEqual([])
     await expect(db.select({ userId: userLeave.userId }).from(userLeave)).resolves.toStrictEqual([
       { userId: user.id },
     ])
   })
 
-  test('再設定のリンクと 2 段階認証（秘密・設定・時間ステップ・間違い・リカバリーコード）も削除する', async () => {
-    const user = await createUser(taro)
-    await createPasswordReset({ userId: user.id, now: NOW, expiresAt: LATER })
-    await enableTotp(user.id)
-    await createTotpTmp({
-      userId: user.id,
-      encryptedSecret: 'encrypted-secret',
-      now: NOW,
-      expiresAt: LATER,
-    })
-    await createTotpFailure({ userId: user.id, now: NOW, since: NOW, maxFailures: 5 })
-    await leaveUser({ userId: user.id })
-    await expect(db.select().from(userPasswordReset)).resolves.toStrictEqual([])
-    await expect(db.select().from(userTotp)).resolves.toStrictEqual([])
-    await expect(db.select().from(userTotpTmp)).resolves.toStrictEqual([])
-    await expect(db.select().from(userTotpUse)).resolves.toStrictEqual([])
-    await expect(db.select().from(userTotpFailure)).resolves.toStrictEqual([])
-    await expect(db.select().from(userTotpRecoveryCode)).resolves.toStrictEqual([])
-  })
-
-  test('ほかのユーザーの 2 段階認証は残す', async () => {
+  test('そのユーザーのログインをすべて終わらせ、ほかのユーザーのログインは残す', async () => {
     const user = await createUser(taro)
     const other = await createUser({ ...taro, email: 'hanako@example.com' })
-    await enableTotp(user.id)
-    await enableTotp(other.id)
+    const login = { now: NOW, familyExpiresAt: LATER, expiresAt: LATER }
+    await createRefreshTokenFamily({ userId: user.id, ...login, userAgent: undefined })
+    await createRefreshTokenFamily({ userId: user.id, ...login, userAgent: undefined })
+    await createRefreshTokenFamily({ userId: other.id, ...login, userAgent: undefined })
     await leaveUser({ userId: user.id })
-    await expect(db.select({ userId: userTotp.userId }).from(userTotp)).resolves.toStrictEqual([
-      { userId: other.id },
-    ])
-    await expect(db.select().from(userTotpRecoveryCode)).resolves.toHaveLength(2)
+    await expect(
+      db.select({ userId: userRefreshTokenFamily.userId }).from(userRefreshTokenFamily),
+    ).resolves.toStrictEqual([{ userId: other.id }])
+  })
+
+  test('同じアドレスと、同じ GitHub / Google のアカウントで、すぐに登録し直せる', async () => {
+    const user = await createUser(taro)
+    const octo = await createGithubUser({ name: 'Octo', email: 'octo@example.com', githubId: '1' })
+    const hanako = await createGoogleUser({ name: 'H', email: 'h@example.com', googleSub: '2' })
+    await leaveUser({ userId: user.id })
+    await leaveUser({ userId: octo.id })
+    await leaveUser({ userId: hanako.id })
+    await expect(createUser(taro)).resolves.toMatchObject({ email: taro.email })
+    await expect(
+      createGithubUser({ name: 'Octo', email: 'octo@example.com', githubId: '1' }),
+    ).resolves.toMatchObject({ email: 'octo@example.com' })
+    await expect(
+      createGoogleUser({ name: 'H', email: 'h@example.com', googleSub: '2' }),
+    ).resolves.toMatchObject({ email: 'h@example.com' })
+  })
+
+  test('名前・パスワード・2 段階認証は、日次の処理が消すまで残る', async () => {
+    const user = await createUser(taro)
+    await enableTotp(user.id)
+    await leaveUser({ userId: user.id })
+    await expect(db.select().from(userDetail)).resolves.toHaveLength(1)
+    await expect(db.select().from(userLoginHashedPassword)).resolves.toHaveLength(1)
+    await expect(db.select().from(userTotp)).resolves.toHaveLength(1)
   })
 
   test('2 回退会しても、2 回目は何もしない', async () => {

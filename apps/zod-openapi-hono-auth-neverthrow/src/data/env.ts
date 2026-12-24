@@ -3,23 +3,22 @@ import { Result } from 'neverthrow'
 import * as z from 'zod'
 
 /**
- * 投げる代わりに `Result` を返す `JSON.parse`。`JSON.parse` は `any` を返すので、型注釈で値を
- * `unknown` にし、スキーマで確かめたものだけを使う。
- */
-const parseJson = Result.fromThrowable((value: string) => {
-  const parsed: unknown = JSON.parse(value)
-  return parsed
-})
-
-/**
- * JSON 文字列をパースしたもの。JSON かどうかを、スキーマの規則として先に確かめる。`JSON.parse` が
- * 投げたものを zod は catch しないうえ、メッセージに値の一部（ここでは秘密鍵）が引用されることが
- * ある。
+ * JSON 文字列をパースしたもの。`JSON.parse` が投げたものは、スキーマの issue に変える。zod は
+ * これを catch しないうえ、メッセージに値の一部（ここでは秘密鍵）が引用されることがある。
  */
 const JsonStringSchema = z
   .string()
-  .refine((value) => parseJson(value).isOk(), { error: 'JSON 文字列にしてください' })
-  .transform((value) => parseJson(value).unwrapOr(undefined))
+  .transform((value, ctx) => {
+    const json = Result.fromThrowable(() => {
+      const parsed: unknown = JSON.parse(value)
+      return parsed
+    })()
+    if (json.isErr()) {
+      ctx.addIssue('JSON 文字列にしてください')
+      return z.NEVER
+    }
+    return json.value
+  })
   .meta({ description: 'JSON 文字列をパースしたもの' })
 
 const PublicJwkSchema = z

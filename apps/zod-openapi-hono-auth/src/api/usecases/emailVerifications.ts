@@ -1,6 +1,7 @@
 import { EMAIL_VERIFICATION_MAX_AGE } from '@/api/constants'
 import * as MailDomain from '@/api/domain'
 import * as MailService from '@/api/services'
+import * as RateLimitService from '@/api/services'
 import * as UserService from '@/api/services'
 import * as UserTmpService from '@/api/services'
 
@@ -17,11 +18,17 @@ type CreateEmailVerificationInput = {
  *
  * それまで、アドレスは仮登録のユーザー（`user_tmp`）で、`users` には何も書かない。すでに
  * アカウントがあるアドレスには、そのことを知らせるメール（リンク無し）を送る。頼んだ人には
- * どちらの場合も同じ応答が返り、どちらだったかを知るのはアドレスの持ち主だけ。
+ * どちらの場合も同じ応答が返り、どちらだったかを知るのはアドレスの持ち主だけ。同じ宛先へ続けて
+ * 頼まれたときは、1 分間の回数を超えた分を送らない。
  *
  * @throws DatabaseError、MailError を投げる
  */
 export async function createEmailVerification(input: CreateEmailVerificationInput) {
+  const allowed = await RateLimitService.countMail({ email: input.email })
+  if (!allowed) {
+    console.warn('メールを送りませんでした（同じ宛先への回数制限）')
+    return
+  }
   const registered = await UserService.readUserByEmail({ email: input.email })
   if (registered !== undefined) {
     const notice = MailDomain.makeRegisteredNoticeMail({ origin: input.origin })

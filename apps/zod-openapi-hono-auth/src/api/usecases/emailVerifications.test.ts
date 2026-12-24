@@ -45,6 +45,7 @@ describe('createEmailVerification', () => {
       token: readLinkToken(readMails()[0]) ?? '',
       name: taro.name,
       password: taro.password,
+      userAgent: undefined,
     })
     expect(session.user).toMatchObject({ name: taro.name, email: taro.email })
   })
@@ -82,6 +83,17 @@ describe('createEmailVerification', () => {
     const readMails = stubResend()
     await createEmailVerification({ email: taro.email, origin: ORIGIN })
     expect(readMails().map((mail) => mail.subject)).toStrictEqual(['登録を完了してください'])
+  })
+
+  test('同じ宛先への 6 通目からは送らず、行も増やさない。ログに残す', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const readMails = stubResend()
+    for (let request = 1; request <= 6; request += 1) {
+      await createEmailVerification({ email: taro.email, origin: ORIGIN })
+    }
+    expect(readMails()).toHaveLength(5)
+    await expect(db.select().from(userTmp)).resolves.toHaveLength(5)
+    expect(warn).toHaveBeenCalledExactlyOnceWith('メールを送りませんでした（同じ宛先への回数制限）')
   })
 
   test('Resend がメールを断ると MailError になる', async () => {

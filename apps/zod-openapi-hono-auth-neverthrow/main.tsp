@@ -15,6 +15,13 @@ namespace Api;
 @example("tz4a98xxat96iws9zmbrgj3a")
 scalar UserId extends string;
 
+/** ログイン中の端末の ID（サーバーが発行する cuid2）。 */
+@format("cuid2")
+@extension("x-error-message", "端末 ID の形式が正しくありません")
+@extension("x-brand", "DeviceId")
+@example("rf9a2b3c4d5e6f7g8h9i0j1k")
+scalar DeviceId extends string;
+
 /** メールアドレス（RFC の形式、254 文字以内）。zod が前後の空白を除き、小文字にする。 */
 @format("email")
 @maxLength(254)
@@ -262,6 +269,50 @@ model AcceptedResponse {
 /** 204 No Content。本文は無い。 */
 model NoContentResponse {
   @statusCode statusCode: 204;
+}
+
+/** データベースの日時を、応答の文字列（ISO 8601）にする。 */
+const dateTimeTransform = "z.date().transform((date) => date.toISOString())";
+
+/**
+ * ログイン中の端末。ログイン 1 回を 1 台と数えるので、同じ機械でもブラウザが違えば別の端末になる。
+ */
+@example(#{
+  id: "rf9a2b3c4d5e6f7g8h9i0j1k",
+  name: "Chrome（macOS）",
+  createdAt: utcDateTime.fromISO("2026-12-01T00:00:00.000Z"),
+  lastUsedAt: utcDateTime.fromISO("2026-12-02T00:00:00.000Z"),
+  current: true,
+})
+model Device {
+  /** 端末 ID */
+  id: DeviceId;
+
+  /** ブラウザと OS の名前（User-Agent から作る。分からなければ「不明な端末」） */
+  name: string;
+
+  /** ログインした日時（ISO 8601） */
+  @extension("x-transform", dateTimeTransform)
+  createdAt: utcDateTime;
+
+  /** 最後に使った日時（ISO 8601） */
+  @extension("x-transform", dateTimeTransform)
+  lastUsedAt: utcDateTime;
+
+  /** この端末か */
+  current: boolean;
+}
+
+/** ログイン中の端末の一覧（最後に使った順）。 */
+model DeviceList is Array<Device>;
+
+/**
+ * 200 OK。ログイン中の端末の一覧を返す。1 人のユーザーのための応答なので、キャッシュさせない
+ * （`Cache-Control: no-store`）。
+ */
+model DeviceListResponse {
+  @statusCode statusCode: 200;
+  @body body: DeviceList;
 }
 
 /** 登録を始める入力。 */
@@ -545,7 +596,7 @@ model ValidationProblemResponse {
   @body body: ValidationProblem;
 }
 
-/** 間違ったコードが多すぎるときの problem details（RFC 9457）。 */
+/** 試行が多すぎるときの problem details（RFC 9457）。 */
 @example(#{
   type: "/problems/too-many-requests",
   title: "Too Many Requests",
@@ -571,8 +622,9 @@ model TooManyRequestsProblem {
 }
 
 /**
- * 429 Too Many Requests（`application/problem+json`）。15 分のうちに 5 回コードを間違えると、
- * そのユーザーの 2 段階目をロックする。残りの秒数は handler が `Retry-After` ヘッダーに入れる。
+ * 429 Too Many Requests（`application/problem+json`）。15 分のうちに 5 回コードを間違えて 2 段階目が
+ * ロックされているか、同じアドレスへのログインの試行が 1 分に 10 回を超えた。待つ秒数は handler が
+ * `Retry-After` ヘッダーに入れる。
  */
 @error
 model TooManyRequestsProblemResponse {
@@ -684,7 +736,7 @@ namespace EmailVerifications {
    *
    * 応答はいつも 202 で、何かを調べる前に返す。応答の内容からも、かかった時間からも、その
    * アドレスが登録済みかどうかは分からない。登録済みのアドレスには、そのことを知らせるメール
-   * （リンク無し）を送る。
+   * （リンク無し）を送る。同じ宛先へ送るのは 1 分に 5 通まで。
    */
   @post
   @operationId("createEmailVerification")
@@ -722,7 +774,7 @@ namespace PasswordResets {
    * メールで送る。`PUT /api/password` がリンクのトークンで新しいパスワードを設定する（30 分）。
    *
    * 応答はいつも 202 で、何かを調べる前に返す。応答の内容からも、かかった時間からも、その
-   * アドレスが登録済みかどうかは分からない。
+   * アドレスが登録済みかどうかは分からない。同じ宛先へ送るのは 1 分に 5 通まで。
    */
   @post
   @operationId("createPasswordReset")
@@ -757,7 +809,8 @@ namespace Session {
   /**
    * メールアドレスとパスワードでログインする（アクセストークンとリフレッシュトークンの Cookie を
    * 付ける）。ユーザーが 2 段階認証を有効にしていれば、応答は 202 になり、
-   * `POST /api/session/second-factor` がログインを終える。
+   * `POST /api/session/second-factor` がログインを終える。同じアドレスへの試行は 1 分に 10 回までで、
+   * 登録されていないアドレスも同じように数える（429）。
    */
   @post
   @operationId("createSession")
@@ -767,6 +820,7 @@ namespace Session {
     | SecondFactorRequiredResponse
     | UnauthorizedProblemResponse
     | ValidationProblemResponse
+    | TooManyRequestsProblemResponse
     | InternalServerProblemResponse;
 
   /**
@@ -816,6 +870,43 @@ namespace Me {
   op delete():
     | NoContentResponse
     | UnauthorizedProblemResponse
+    | InternalServerProblemResponse;
+
+  /** ログイン中の端末の一覧を、最後に使った順に返す。期限の切れたログインは入らない。 */
+  @route("/devices")
+  @get
+  @operationId("readMeDevices")
+  op readDevices():
+    | DeviceListResponse
+    | UnauthorizedProblemResponse
+    | InternalServerProblemResponse;
+
+  /**
+   * この端末を除く、すべての端末をログアウトさせる。ほかに端末が無くても成功する。ログアウトさせた
+   * 端末は、アクセストークンの期限（最長 5 分）が来るとログインし直しになる。
+   */
+  @route("/devices")
+  @delete
+  @operationId("deleteMeOtherDevices")
+  op deleteOtherDevices():
+    | NoContentResponse
+    | UnauthorizedProblemResponse
+    | InternalServerProblemResponse;
+
+  /**
+   * 選んだ端末をログアウトさせる。ほかの人の端末や、もう無い端末の ID を送っても何も起きない
+   * （204）。ログアウトさせた端末は、アクセストークンの期限（最長 5 分）が来るとログインし直しになる。
+   */
+  @route("/devices/{id}")
+  @delete
+  @operationId("deleteMeDevice")
+  op deleteDevice(
+    /** ログアウトさせる端末の ID */
+    @path id: DeviceId,
+  ):
+    | NoContentResponse
+    | UnauthorizedProblemResponse
+    | ValidationProblemResponse
     | InternalServerProblemResponse;
 
   /**

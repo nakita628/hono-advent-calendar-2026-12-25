@@ -1,11 +1,11 @@
 import { createId } from '@paralleldrive/cuid2'
 import { and, count, desc, eq, gt, lt, lte, sql } from 'drizzle-orm'
+import { sha256 } from 'hono/utils/crypto'
+import * as z from 'zod'
 
 import { DatabaseError, UniqueConstraintError } from '@/api/errors'
 import { db } from '@/api/infra'
 import { userTotp, userTotpFailure, userTotpRecoveryCode, userTotpTmp, userTotpUse } from '@/db'
-
-import { hashSha256 } from './hashes'
 
 // 2 段階認証のテーブル。どれも 1 つの事実だけを持ち、更新する列は無い。
 //   user_totp_tmp            発行したが、まだ確かめていない秘密
@@ -13,16 +13,10 @@ import { hashSha256 } from './hashes'
 //   user_totp_use            受け付けたコードの時間ステップ
 //   user_totp_failure        間違ったコード
 //   user_totp_recovery_code  まだ使われていないリカバリーコード（SHA-256 ハッシュだけ）
-
-/**
- * 挿入の失敗で投げられたものを、この API のエラーに変える。値がすでにあったときは
- * UniqueConstraintError、それ以外は DatabaseError。
- */
-function makeInsertError(cause: unknown) {
-  return cause instanceof Error && cause.message.includes('UNIQUE constraint failed')
-    ? new UniqueConstraintError({ cause })
-    : new DatabaseError({ cause })
-}
+//
+// リカバリーコードは 80 ビットの乱数なので、パスワードと違って、総当たりに備えた遅いハッシュは
+// 要らない。hono の `sha256` が null を返すのは Web Crypto API が無い環境だけで、Workers では
+// 起こらない。起きたら、ハッシュ無しで進めずに投げる。
 
 type ReadSecondFactorInput = {
   /** ユーザー ID */
@@ -153,9 +147,9 @@ type CreateTotpInput = {
  * @throws UniqueConstraintError 2 段階認証がすでに有効なとき。それ以外は DatabaseError
  */
 export async function createTotp(input: CreateTotpInput) {
-  const codeHashes = await Promise.all(
-    input.recoveryCodes.map((code) => hashSha256({ value: code })),
-  )
+  const codeHashes = z
+    .array(z.string())
+    .parse(await Promise.all(input.recoveryCodes.map((code) => sha256(code))))
   try {
     await db.batch([
       db.insert(userTotp).values({
@@ -174,7 +168,10 @@ export async function createTotp(input: CreateTotpInput) {
         ),
     ])
   } catch (cause) {
-    throw makeInsertError(cause)
+    if (cause instanceof Error && cause.message.includes('UNIQUE constraint failed')) {
+      throw new UniqueConstraintError({ cause })
+    }
+    throw new DatabaseError({ cause })
   }
 }
 
@@ -236,7 +233,10 @@ export async function createTotpUse(input: CreateTotpUseInput) {
         .values({ userId: input.userId, counter: input.counter, createdAt: input.now }),
     ])
   } catch (cause) {
-    throw makeInsertError(cause)
+    if (cause instanceof Error && cause.message.includes('UNIQUE constraint failed')) {
+      throw new UniqueConstraintError({ cause })
+    }
+    throw new DatabaseError({ cause })
   }
 }
 
@@ -354,7 +354,7 @@ type DeleteRecoveryCodeInput = {
  * @throws DatabaseError
  */
 export async function deleteRecoveryCode(input: DeleteRecoveryCodeInput) {
-  const codeHash = await hashSha256({ value: input.code })
+  const codeHash = z.string().parse(await sha256(input.code))
   try {
     const rows = await db
       .delete(userTotpRecoveryCode)

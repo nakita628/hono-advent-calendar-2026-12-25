@@ -1,5 +1,5 @@
 import { stubFetch } from '@test/fetch'
-import { describe, expect, test } from 'vite-plus/test'
+import { describe, expect, test, vi } from 'vite-plus/test'
 
 import { OauthProviderError } from '@/api/errors'
 
@@ -61,6 +61,13 @@ describe('createGithubAuthorization', () => {
     )
     expect(authorization.url).not.toContain(authorization.verifier)
   })
+
+  test('Web Crypto API が無い環境では、チャレンジ無しで進めずに失敗する', async () => {
+    vi.stubGlobal('crypto', { getRandomValues: (bytes: Uint8Array) => bytes })
+    await expect(createGithubAuthorization({ redirectUri })).rejects.toThrow(
+      'expected string, received null',
+    )
+  })
 })
 
 describe('readGithubAccount', () => {
@@ -121,6 +128,11 @@ describe('readGithubAccount', () => {
   test('JSON でない応答は OauthProviderError になる', async () => {
     stubFetch({ ...github, [TOKEN_URL]: new Response('<html>', { status: 502 }) })
     expect(await readCause()).toBe('POST /login/oauth/access_token: 502 <html>')
+  })
+
+  test('200 でも JSON でない応答は、パースのエラーを原因に持つ OauthProviderError になる', async () => {
+    stubFetch({ ...github, [TOKEN_URL]: new Response('<html>') })
+    await expect(readCause()).resolves.toBeInstanceOf(SyntaxError)
   })
 
   test('想定外の /user は、ステータスだけを持った OauthProviderError になる（本文は個人情報）', async () => {

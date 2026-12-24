@@ -1,9 +1,10 @@
 import { PASSWORD_RESET_MAX_AGE } from '@/api/constants'
 import * as MailDomain from '@/api/domain'
-import { MailError, UnauthorizedError } from '@/api/errors'
+import { UnauthorizedError } from '@/api/errors'
 import * as MailService from '@/api/services'
 import * as PasswordResetService from '@/api/services'
 import * as PasswordService from '@/api/services'
+import * as RateLimitService from '@/api/services'
 import * as UserService from '@/api/services'
 
 type CreatePasswordResetInput = {
@@ -18,12 +19,17 @@ type CreatePasswordResetInput = {
  * リンクをメールで送る。
  *
  * それ以外のアドレスには何も送らない。知らないアドレス、退会したユーザーのアドレス、GitHub や
- * Google でだけログインするユーザーのアドレス（再設定するパスワードが無い）。頼んだ人には、
- * どの場合も同じ応答が返る。
+ * Google でだけログインするユーザーのアドレス（再設定するパスワードが無い）。同じ宛先へ続けて
+ * 頼まれたときも、1 分間の回数を超えた分は送らない。頼んだ人には、どの場合も同じ応答が返る。
  *
  * @throws DatabaseError、MailError を投げる
  */
 export async function createPasswordReset(input: CreatePasswordResetInput) {
+  const allowed = await RateLimitService.countMail({ email: input.email })
+  if (!allowed) {
+    console.warn('メールを送りませんでした（同じ宛先への回数制限）')
+    return
+  }
   const login = await UserService.readLoginByEmail({ email: input.email })
   if (login === undefined) {
     return
@@ -80,35 +86,15 @@ export async function updatePassword(input: UpdatePasswordInput) {
   const hashedPassword = await PasswordService.hashPassword({ password: input.password })
   await UserService.updatePassword({ userId: user.id, hashedPassword })
   const notice = MailDomain.makePasswordChangedMail({ origin: input.origin })
-  await sendPasswordChangedMail({
-    to: user.email,
-    subject: notice.subject,
-    text: notice.text,
-    html: notice.html,
-  })
-}
-
-type SendPasswordChangedMailInput = {
-  /** アカウントの持ち主のアドレス */
-  readonly to: string
-  /** 件名 */
-  readonly subject: string
-  /** 本文（プレーンテキスト） */
-  readonly text: string
-  /** 本文（HTML） */
-  readonly html: string
-}
-
-/**
- * パスワードが変わったことを知らせるメールを送る（updatePassword の一部）。パスワードはもう
- * 変わっているので、メールを送れなくても失敗にはしない。ログに残すだけ。
- */
-async function sendPasswordChangedMail(input: SendPasswordChangedMailInput) {
   try {
-    await MailService.sendMail(input)
+    await MailService.sendMail({
+      to: user.email,
+      subject: notice.subject,
+      text: notice.text,
+      html: notice.html,
+    })
   } catch (error) {
-    if (!(error instanceof MailError)) throw error
-    // oxlint-disable-next-line no-console
-    console.warn('パスワード変更のお知らせメールを送れませんでした', error.cause)
+    // パスワードはもう変わっているので、お知らせを送れなくても失敗にはしない。ログに残すだけ。
+    console.warn('パスワード変更のお知らせメールを送れませんでした', error)
   }
 }
