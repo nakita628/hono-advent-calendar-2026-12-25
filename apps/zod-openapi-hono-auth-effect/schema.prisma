@@ -8,10 +8,9 @@ generator Hekireki-ER {
 }
 
 generator Hekireki-Docs {
-  provider  = "hekireki-docs"
-  output    = "docs"
-  client    = "drizzle"
-  wireStyle = "orthogonal"
+  provider = "hekireki-docs"
+  output   = "docs"
+  client   = "drizzle"
 }
 
 generator Hekireki-Drizzle {
