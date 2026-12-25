@@ -44,7 +44,7 @@ https://nakita628.github.io/hono-advent-calendar-2026-12-25/
 
 ## 使っていないコードと依存
 
-[knip](https://knip.dev) で探す。設定は直下の `knip.ts` 1 つで、3 アプリと `e2e` をまとめて調べる。`main` への push と PR では、`.github/workflows/knip.yml` が動かす。
+[knip](https://knip.dev) で探す。設定は直下の `knip.ts` 1 つで、3 アプリと `e2e` をまとめて調べる。
 
 ```bash
 pnpm knip               # テストと設定ファイルも含めて調べる
