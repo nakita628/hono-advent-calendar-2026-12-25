@@ -44,7 +44,7 @@ pnpm dev              # http://localhost:8787
 | `pnpm knip`           | 使っていないコードと依存を探す（[knip](https://knip.dev)。先に `pnpm build`）          |
 | `pnpm test`           | 単体テスト（Vitest。`src/api/domain` の純粋関数だけ）                                  |
 | `pnpm takibi`         | `main.tsp` から `src/api/routes`・`src/lib/client.ts`・`src/hooks`・`api.md`           |
-| `pnpm hekireki`       | `schema.prisma` から `src/db/schema.ts`（Drizzle）と `ER.png`                          |
+| `pnpm hekireki`       | `schema.prisma` から `src/db/schema.ts`（Drizzle）・`ER.png`・`docs/`（DB の説明）     |
 | `pnpm keygen`         | 署名鍵と、認証アプリの秘密を暗号化する鍵を作る（`.env` に足す 3 行を出力する）         |
 | `pnpm mail`           | [resend-local](https://github.com/y-hiraoka/resend-local) を起動する（メールの受け皿） |
 | `pnpm build`          | Worker と画面をビルドする                                                              |
@@ -90,6 +90,7 @@ pnpm dev              # http://localhost:8787
 ```
 main.tsp                    API の定義（TypeSpec）
 schema.prisma               DB の定義
+docs/                       schema.prisma から生成（hekireki。テーブルの説明・ER 図・クエリの例。編集しない）
 vite.config.ts              Vite+ の設定はこの 1 つ（dev / build・lint / format・単体テスト・StyleX）
 src/
   index.ts                  Worker の入口（HTTP のリクエストと、日次の処理）
@@ -114,6 +115,8 @@ src/
   hooks/・lib/              main.tsp から生成（TanStack Query・Hono Client）
 scripts/keygen.ts           鍵を作る（JWT の署名鍵と、認証アプリの秘密を暗号化する鍵）
 ```
+
+DB のテーブルごとの説明と、Drizzle でのクエリの例は [docs/README.md](./docs/README.md) にある。読むときの注意は [Effect 版の README](../zod-openapi-hono-auth-effect/README.md#db) に書いた。
 
 層の分け方（`handlers`・`usecases`・`services`・`domain`）と、usecase・service の関数名は、素の TypeScript 版・Effect 版と揃えてある。`domain` は zod だけに依存する純粋関数で、neverthrow も import しない。このアプリの domain は、状態と判断を選択型で返す（[状態と判断を選択型で表す](#状態と判断を選択型で表す)）。その分、domain の関数は他の 2 つの実装より多い。
 

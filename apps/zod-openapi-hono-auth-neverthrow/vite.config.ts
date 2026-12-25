@@ -118,7 +118,7 @@ export default defineConfig(({ mode }) => ({
     semi: false,
     sortPackageJson: true,
     sortImports: {},
-    ignorePatterns: [...ignorePatterns, 'api.md'],
+    ignorePatterns: [...ignorePatterns, 'api.md', 'docs/**'],
   },
   lint: {
     ignorePatterns,

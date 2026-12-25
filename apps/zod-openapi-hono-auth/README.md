@@ -45,7 +45,7 @@ pnpm dev              # http://localhost:8787
 | `pnpm check`    | フォーマット + lint + 型チェック                                                       |
 | `pnpm knip`     | 使っていないコードと依存を探す（[knip](https://knip.dev)。先に `pnpm build`）          |
 | `pnpm takibi`   | `main.tsp` から `src/api/routes`・`src/lib/client.ts`・`src/hooks`・`api.md`           |
-| `pnpm hekireki` | `schema.prisma` から `src/db/schema.ts`（Drizzle）と `ER.png`                          |
+| `pnpm hekireki` | `schema.prisma` から `src/db/schema.ts`（Drizzle）・`ER.png`・`docs/`（DB の説明）     |
 | `pnpm keygen`   | 署名鍵と、2 段階認証の秘密を暗号化する鍵を作る（`.env` に足す 3 行を出力する）         |
 | `pnpm mail`     | [resend-local](https://github.com/y-hiraoka/resend-local) を起動する（メールの受け皿） |
 
@@ -54,6 +54,7 @@ pnpm dev              # http://localhost:8787
 ```
 main.tsp            API の定義（TypeSpec）
 schema.prisma       DB の定義
+docs/               schema.prisma から生成（hekireki。テーブルの説明・ER 図・クエリの例。編集しない）
 panda.config.ts     Panda CSS の設定と、デザイントークン
 src/
   index.ts          Worker の入口（HTTP のリクエストと、日次の処理）
@@ -78,6 +79,8 @@ scripts/            鍵を作る（pnpm keygen）
 test/               単体テストの土台（Miniflare の D1、偽の fetch、偽の Resend、リクエストの送信）
 styled-system/      panda codegen が生成（コミットしない）
 ```
+
+DB のテーブルごとの説明と、Drizzle でのクエリの例は [docs/README.md](./docs/README.md) にある。読むときの注意は [Effect 版の README](../zod-openapi-hono-auth-effect/README.md#db) に書いた。
 
 依存の向きは `handlers → usecases → services → infra`。`domain` はどの層にも依存しない（使うのは zod だけ）。
 

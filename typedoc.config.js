@@ -16,7 +16,8 @@ export default {
     compilerOptions: { noUnusedLocals: false },
     validation: { notExported: false },
   },
-  projectDocuments: ['e2e/README.md'],
+  // apps/*/docs/README.md は、hekireki が schema.prisma から作る DB の説明。
+  projectDocuments: ['e2e/README.md', 'apps/*/docs/README.md'],
   displayBasePath: '.',
   out: 'dist-docs',
   lang: 'ja',

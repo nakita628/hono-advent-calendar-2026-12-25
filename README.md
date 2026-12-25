@@ -60,6 +60,7 @@ pnpm knip --production  # 本番で動くコードだけを調べる。テスト
 ```bash
 pnpm install
 pnpm takibi   # main.tsp から routes / client / hooks / api.md を生成
+pnpm -r hekireki  # schema.prisma から Drizzle のスキーマ・ER 図・DB の説明（各アプリの docs/）を生成
 pnpm build
 pnpm check    # フォーマット + lint + 型チェック
 pnpm knip     # 使っていないファイル・export・依存を探す（先に pnpm build）

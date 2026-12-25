@@ -1667,6 +1667,7 @@ export function preset(options: PresetOptions = {}) {
       '**/.cloudflare/**',
       'migrations/**',
       'api.md',
+      'docs/**',
       // 生成物（src/routeTree.gen.ts など）。dev / build のたびに作り直されるので、整形しない。
       '**/*.gen.ts',
       ...generated,

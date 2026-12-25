@@ -7,6 +7,13 @@ generator Hekireki-ER {
   outputs  = ["ER.png"]
 }
 
+generator Hekireki-Docs {
+  provider  = "hekireki-docs"
+  output    = "docs"
+  client    = "drizzle"
+  wireStyle = "orthogonal"
+}
+
 generator Hekireki-Drizzle {
   provider = "hekireki-drizzle"
   output   = "src/db/schema.ts"

@@ -56,7 +56,7 @@ pnpm dev              # http://localhost:8787
 | `pnpm format:tsp`     | `main.tsp` の整形                                                                      |
 | `pnpm test`           | 単体テスト（Vitest。`src/api/domain` の純粋関数だけ）                                  |
 | `pnpm takibi`         | `main.tsp` から `src/api/routes`・`src/lib/client.ts`・`src/hooks`・`api.md`           |
-| `pnpm hekireki`       | `schema.prisma` から `src/db/schema.ts`（Drizzle）と `ER.png`                          |
+| `pnpm hekireki`       | `schema.prisma` から `src/db/schema.ts`（Drizzle）・`ER.png`・`docs/`（DB の説明）     |
 | `pnpm keygen`         | 署名鍵と、2 段階認証の秘密を暗号化する鍵を作る（`.env` に足す 3 行を出力する）         |
 | `pnpm mail`           | [resend-local](https://github.com/y-hiraoka/resend-local) を起動する（メールの受け皿） |
 | `pnpm build`          | Worker と画面をビルドする                                                              |
@@ -407,6 +407,7 @@ JWT の署名と検証は [jose](https://github.com/panva/jose) で行う。ト�
 main.tsp                 API の定義（TypeSpec）
 typespeclint.config.ts   main.tsp の lint の設定（tspconfig.yaml から読まれる）
 schema.prisma            DB の定義
+docs/                    schema.prisma から生成（hekireki。テーブルの説明・ER 図・クエリの例。編集しない）
 vite.config.ts           Vite+ の設定はこの 1 つ（dev / build・lint / format・単体テスト）
 lint/                    lint の設定（preset.ts）と、この repo 用のルール（custom.js）
 src/
@@ -485,6 +486,11 @@ API が返すエラーの応答は RFC 9457 の problem details（`application/p
 ## DB
 
 ![ER](./ER.png)
+
+テーブルごとの列・制約・関係・`CREATE TABLE` と、Drizzle でのクエリの例（送られる SQL も並ぶ）は [docs/README.md](./docs/README.md) にある。`pnpm hekireki` が `schema.prisma` から作る。読むときに注意することが 2 つある。
+
+- クエリは書き方の見本で、アプリが使っている問い合わせではない。`update` の例も出るが、このアプリは UPDATE をしない
+- `CREATE TABLE` は Prisma が書くもので、`createdAt` に既定値（`CURRENT_TIMESTAMP`）が付く。実際のテーブルは `pnpm generate` のマイグレーションが作り、既定値は無い。日時は Drizzle が入れる
 
 そーだいさんの 2 つの記事（[参考](#参考)）に沿っている。
 
