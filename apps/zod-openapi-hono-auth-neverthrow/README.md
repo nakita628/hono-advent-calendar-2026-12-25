@@ -41,6 +41,7 @@ pnpm dev              # http://localhost:8787
 | コマンド              | 何をするか                                                                             |
 | --------------------- | -------------------------------------------------------------------------------------- |
 | `pnpm check`          | フォーマット + lint + 型チェック（Vite+。設定は `vite.config.ts`）                     |
+| `pnpm knip`           | 使っていないコードと依存を探す（[knip](https://knip.dev)。先に `pnpm build`）          |
 | `pnpm test`           | 単体テスト（Vitest。`src/api/domain` の純粋関数だけ）                                  |
 | `pnpm takibi`         | `main.tsp` から `src/api/routes`・`src/lib/client.ts`・`src/hooks`・`api.md`           |
 | `pnpm hekireki`       | `schema.prisma` から `src/db/schema.ts`（Drizzle）と `ER.png`                          |

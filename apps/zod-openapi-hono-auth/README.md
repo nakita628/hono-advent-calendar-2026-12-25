@@ -43,6 +43,7 @@ pnpm dev              # http://localhost:8787
 | `pnpm test`     | テスト（Vite+ の `vp test`。先に `pnpm generate` で migrations/ を作っておく）         |
 | `pnpm coverage` | テスト + カバレッジ（100% を下回ると失敗する）                                         |
 | `pnpm check`    | フォーマット + lint + 型チェック                                                       |
+| `pnpm knip`     | 使っていないコードと依存を探す（[knip](https://knip.dev)。先に `pnpm build`）          |
 | `pnpm takibi`   | `main.tsp` から `src/api/routes`・`src/lib/client.ts`・`src/hooks`・`api.md`           |
 | `pnpm hekireki` | `schema.prisma` から `src/db/schema.ts`（Drizzle）と `ER.png`                          |
 | `pnpm keygen`   | 署名鍵と、2 段階認証の秘密を暗号化する鍵を作る（`.env` に足す 3 行を出力する）         |

@@ -19,7 +19,7 @@ const background: Promise<unknown>[] = []
  * Workers の実行コンテキストの代わり。`app.request` には実行コンテキストが無いので、
  * `waitUntil` に渡された仕事をここに集める。
  */
-export const executionCtx = {
+const executionCtx = {
   waitUntil(work: Promise<unknown>) {
     background.push(work)
   },

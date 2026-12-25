@@ -51,6 +51,7 @@ pnpm dev              # http://localhost:8787
 | コマンド              | 何をするか                                                                             |
 | --------------------- | -------------------------------------------------------------------------------------- |
 | `pnpm check`          | フォーマット + lint + 型チェック（Vite+。設定は `vite.config.ts` と `lint/`）          |
+| `pnpm knip`           | 使っていないコードと依存を探す（[knip](https://knip.dev)。先に `pnpm build`）          |
 | `pnpm lint:tsp`       | `main.tsp` の lint（[typespeclint](https://www.npmjs.com/package/typespeclint)）       |
 | `pnpm format:tsp`     | `main.tsp` の整形                                                                      |
 | `pnpm test`           | 単体テスト（Vitest。`src/api/domain` の純粋関数だけ）                                  |

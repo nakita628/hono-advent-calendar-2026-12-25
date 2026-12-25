@@ -7,6 +7,7 @@
     "check": "pnpm -r --if-present check",
     "docs:generate": "typedoc",
     "e2e": "pnpm --filter e2e coverage",
+    "knip": "knip",
     "takibi": "pnpm -r --if-present takibi"
   },
   "devEngines": {
@@ -17,6 +18,7 @@
     }
   },
   "devDependencies": {
+    "knip": "^6.58.0",
     "typedoc": "^0.28.20",
     "typedoc-plugin-mermaid": "^1.12.0"
   }

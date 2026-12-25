@@ -42,6 +42,19 @@ https://nakita628.github.io/hono-advent-calendar-2026-12-25/
 
 3 アプリの README とソースのコメントから、[TypeDoc](https://typedoc.org) で作る。`main` に push すると、`.github/workflows/docs.yml` が作り直して公開する。
 
+## 使っていないコードと依存
+
+[knip](https://knip.dev) で探す。設定は直下の `knip.ts` 1 つで、3 アプリと `e2e` をまとめて調べる。`main` への push と PR では、`.github/workflows/knip.yml` が動かす。
+
+```bash
+pnpm knip               # テストと設定ファイルも含めて調べる
+pnpm knip --production  # 本番で動くコードだけを調べる。テストからしか使っていないものが見つかる
+```
+
+- 先に `pnpm build` を 1 度動かしておく。ルートの一覧（`src/routeTree.gen.ts`）は git に無く、作る前に調べると、画面のファイルがどれも「使っていない」と報告される
+- 1 つのアプリだけを調べるときは、そのアプリのディレクトリで `pnpm knip`
+- 見つかったものは、コードのほうを直す。knip から見えないだけのものは、`knip.ts` に理由を添えて書く
+
 ## コマンド
 
 ```bash
@@ -49,6 +62,7 @@ pnpm install
 pnpm takibi   # main.tsp から routes / client / hooks / api.md を生成
 pnpm build
 pnpm check    # フォーマット + lint + 型チェック
+pnpm knip     # 使っていないファイル・export・依存を探す（先に pnpm build）
 pnpm e2e      # 3 アプリの E2E とカバレッジ（初回は e2e/README.md の「実行」を参照）
 pnpm docs:generate  # TypeDoc のサイトを dist-docs/ に作る（先に pnpm build）
 pnpm --filter e2e gif  # README に貼っている GIF（各アプリの gif/）を録り直す
